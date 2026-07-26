@@ -1,0 +1,23 @@
+/* BrandLogo — swap light/dark artwork from the resolved public theme on <html>.
+   The html attribute (not .public-theme-root) is used so logos inside portaled
+   UI (mobile navigation dialog) still switch correctly. */
+
+.ds-brand-logo {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ds-brand-logo-img {
+  display: block;
+  width: auto;
+  height: 100%;
+}
+
+.ds-brand-logo-dark,
+html[data-public-theme="dark"] .ds-brand-logo-light {
+  display: none;
+}
+
+html[data-public-theme="dark"] .ds-brand-logo-dark {
+  display: block;
+}

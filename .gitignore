@@ -1,0 +1,33 @@
+node_modules
+.next
+out
+dist
+functions/lib
+.env
+.env.*
+!.env.example
+!**/.env.example
+.firebase
+firebase-debug.log*
+.runtimeconfig.json
+*firebase-adminsdk*.json
+service-account*.json
+credentials*.json
+.vscode/chrome-debug-profile/
+.claude/settings.local.json
+# Claude / Kimi (Moonshot) local AI config & credentials
+.claude/.credentials.json
+.claude/kimi*
+.kimi/
+.kimi.json
+kimi*.json
+kimi*.env
+*.kimi.config.*
+
+# Private chat logs (contain leaked secrets)
+WhatsApp Chat with *.txt
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store

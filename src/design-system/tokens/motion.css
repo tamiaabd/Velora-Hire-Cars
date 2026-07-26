@@ -1,0 +1,19 @@
+.public-theme-root {
+  --ds-motion-instant: 0ms;
+  --ds-motion-fast: 140ms;
+  --ds-motion-standard: 180ms;
+  --ds-motion-deliberate: 240ms;
+  --ds-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ds-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ds-distance-small: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-theme-root {
+    --ds-motion-fast: 0ms;
+    --ds-motion-standard: 0ms;
+    --ds-motion-deliberate: 0ms;
+    --ds-distance-small: 0px;
+  }
+}

@@ -1,0 +1,124 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background-light: #f8f9fa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+html {
+  background-color: var(--background-light);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--background-light);
+  color: #102033;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  input[class],
+  textarea[class],
+  select[class] {
+    font-size: 16px;
+  }
+}
+
+.public-theme-root .legal-copy h2 {
+  color: var(--ds-color-foreground);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.public-theme-root .legal-copy p {
+  margin-top: 0.75rem;
+  line-height: 1.75;
+}
+
+.public-theme-root .legal-copy a {
+  color: var(--ds-color-accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.public-theme-root .legal-copy ul {
+  margin-top: 0.75rem;
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.public-theme-root .legal-copy li {
+  margin-top: 0.5rem;
+  line-height: 1.65;
+}
+
+.public-theme-root .legal-copy dl {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.public-theme-root .legal-copy dl > div {
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-color-surface-interactive);
+  padding: 0.75rem;
+}
+
+.public-theme-root .legal-copy dt {
+  color: var(--ds-color-foreground-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.public-theme-root .legal-copy dd {
+  margin-top: 0.25rem;
+  color: var(--ds-color-foreground);
+  font-weight: 700;
+}

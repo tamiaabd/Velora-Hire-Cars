@@ -1,0 +1,55 @@
+.public-theme-root ::selection {
+  background: var(--ds-color-selection);
+  color: var(--ds-color-foreground);
+}
+
+.public-theme-root :focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 3px;
+}
+
+.public-theme-root [data-ds-focus-ring]:focus-visible {
+  outline: none;
+  box-shadow: var(--ds-shadow-focus);
+}
+
+.public-theme-root .ds-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.public-theme-root .ds-skip-link {
+  position: fixed;
+  left: var(--ds-space-4);
+  top: var(--ds-space-4);
+  z-index: var(--ds-z-toast);
+  transform: translateY(calc(-100% - var(--ds-space-8)));
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-color-brand);
+  color: var(--ds-color-on-brand);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  font-weight: 700;
+  transition: transform var(--ds-motion-fast) var(--ds-ease-enter);
+}
+
+.public-theme-root .ds-skip-link:focus {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-theme-root *,
+  .public-theme-root *::before,
+  .public-theme-root *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

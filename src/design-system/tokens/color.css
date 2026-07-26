@@ -1,0 +1,142 @@
+/*
+ * Midnight Sydney palette — Northern Silver Vehicle Sydney.
+ *
+ * Token names are unchanged from the prior "horizon" system so every existing
+ * component keeps compiling; only the resolved values move to the cinematic
+ * midnight + platinum + champagne-gold direction.
+ *
+ * Gold accessibility (WCAG 2.2 AA):
+ *   - --ds-color-gold (#C8A96A) is DECORATIVE on light surfaces (borders, icons,
+ *     separators, selected indicators). It is used as a CTA surface with dark
+ *     graphite TEXT only. It is NOT used for light-theme normal-size text.
+ *   - --ds-color-gold-ink is the darker gold/brown used for light-theme accent
+ *     TEXT (passes >= 4.5:1 on ivory).
+ *   - Dark-theme gold text (#C8A96A on #0B0E13) passes AA and may be used for
+ *     eyebrows / links.
+ *   See the contrast table in the redesign report.
+ */
+
+/* ----------------------------------------------------------------------------
+ * LIGHT THEME — warm ivory surfaces, graphite text, restrained champagne gold.
+ * ------------------------------------------------------------------------- */
+html[data-public-theme="light"],
+.public-theme-root,
+.public-theme-root[data-theme="light"],
+html[data-public-theme="light"] .public-theme-root {
+  color-scheme: light;
+  /* Brand primitives (new) */
+  --ds-color-midnight: #1A1F26;
+  --ds-color-platinum: #8A929A;
+  --ds-color-gold: #C8A96A;
+  --ds-color-gold-hover: #B89757;
+  --ds-color-gold-soft: #F0E6D2;
+  --ds-color-gold-ink: #8A6A2F; /* >= 4.5:1 on ivory — accent text in light mode */
+
+  /* Surfaces */
+  --ds-color-canvas: #F6F3EC;        /* warm ivory page */
+  --ds-color-canvas-subtle: #EFEBE1; /* alt section */
+  --ds-color-surface: #FBFAF6;       /* card */
+  --ds-color-surface-raised: #FFFFFF;/* elevated */
+  --ds-color-surface-interactive: #F1ECE0;
+  --ds-color-surface-contrast: #14181F; /* dark inverted panel (near-midnight) */
+
+  /* Text */
+  --ds-color-foreground: #1A1F26;        /* graphite */
+  --ds-color-foreground-muted: #5B6470;  /* slate */
+  --ds-color-foreground-subtle: #7C858F;
+  --ds-color-foreground-inverse: #FBFAF6;
+  --ds-color-on-scrim: #FBFAF6; /* always-light text over dark imagery/scrim (hero, media tags) — does NOT flip with theme */
+
+  /* Borders */
+  --ds-color-border: #D9D3C5;        /* warm silver-grey */
+  --ds-color-border-strong: #AEB4AB;
+
+  /* Brand / accent (kept names; repointed) */
+  --ds-color-brand: #14181F;         /* dark ink primary button */
+  --ds-color-brand-hover: #0B0E13;
+  --ds-color-on-brand: #F6F3EC;
+  --ds-color-accent: #8A6A2F;        /* AA accent text/links on ivory */
+  --ds-color-accent-hover: #6E541F;
+  --ds-color-accent-soft: #F0E6D2;
+  --ds-color-focus: #6E541F;         /* dark gold/brown ring — visible on ivory + white */
+
+  /* Status */
+  --ds-color-success: #1F6B43;
+  --ds-color-success-soft: #E2EFE6;
+  --ds-color-warning: #8A5A12;
+  --ds-color-warning-soft: #F4E9CE;
+  --ds-color-danger: #A23434;
+  --ds-color-danger-hover: #842828;
+  --ds-color-danger-soft: #F6E2E0;
+
+  /* Disabled — distinguished by opacity + low contrast, never colour alone */
+  --ds-color-disabled: #E2DDD1;
+  --ds-color-disabled-foreground: #B0A99B;
+
+  /* Effects */
+  --ds-color-scrim: rgb(11 14 19 / 55%);
+  --ds-color-selection: rgb(138 106 47 / 22%);
+  --ds-color-horizon: rgb(200 169 106 / 16%);
+}
+
+/* ----------------------------------------------------------------------------
+ * DARK THEME — near-black midnight, graphite surfaces, platinum text, gold.
+ * ------------------------------------------------------------------------- */
+html[data-public-theme="dark"],
+.public-theme-root[data-theme="dark"],
+html[data-public-theme="dark"] .public-theme-root {
+  color-scheme: dark;
+  /* Brand primitives (new) */
+  --ds-color-midnight: #0B0E13;
+  --ds-color-platinum: #AEB6BD;
+  --ds-color-gold: #C8A96A;
+  --ds-color-gold-hover: #D8BC82;
+  --ds-color-gold-soft: #2A2417;
+  --ds-color-gold-ink: #C8A96A; /* gold passes AA on midnight as accent text */
+
+  /* Surfaces */
+  --ds-color-canvas: #0B0E13;        /* near-black midnight page */
+  --ds-color-canvas-subtle: #0E1218; /* slightly-blue-black nav/footer */
+  --ds-color-surface: #14181F;       /* graphite card */
+  --ds-color-surface-raised: #1B2129;
+  --ds-color-surface-interactive: #232A33;
+  --ds-color-surface-contrast: #E7EAEC;
+
+  /* Text */
+  --ds-color-foreground: #F4F1EA;        /* warm off-white */
+  --ds-color-foreground-muted: #AEB6BD;  /* platinum */
+  --ds-color-foreground-subtle: #818C95;
+  --ds-color-foreground-inverse: #14181F;
+  --ds-color-on-scrim: #F4F1EA; /* always-light over dark imagery/scrim (hero, media tags) */
+
+  /* Borders */
+  --ds-color-border: #2C333C;        /* muted silver */
+  --ds-color-border-strong: #5A6470;
+
+  /* Brand / accent */
+  --ds-color-brand: #C8A96A;         /* gold primary surface — dark text on it */
+  --ds-color-brand-hover: #D8BC82;
+  --ds-color-on-brand: #14181F;      /* graphite text on gold */
+  --ds-color-accent: #C8A96A;        /* gold — AA on midnight */
+  --ds-color-accent-hover: #D8BC82;
+  --ds-color-accent-soft: #2A2417;
+  --ds-color-focus: #E0C285;         /* lighter gold ring — visible on graphite + midnight + gold */
+
+  /* Status */
+  --ds-color-success: #7FC8A0;
+  --ds-color-success-soft: #163025;
+  --ds-color-warning: #E4C07A;
+  --ds-color-warning-soft: #332817;
+  --ds-color-danger: #EF9A92;
+  --ds-color-danger-hover: #FFB3AD;
+  --ds-color-danger-soft: #3E221F;
+
+  /* Disabled */
+  --ds-color-disabled: #262C33;
+  --ds-color-disabled-foreground: #6B747C;
+
+  /* Effects */
+  --ds-color-scrim: rgb(0 0 0 / 72%);
+  --ds-color-selection: rgb(200 169 106 / 24%);
+  --ds-color-horizon: rgb(200 169 106 / 12%);
+}

@@ -1,0 +1,19 @@
+/*
+ * Shadows — soft reflections + restrained elevation for the Midnight Sydney
+ * direction. Light theme uses gentle warm shadows; dark theme uses deep black
+ * with a faint platinum top sheen via low-opacity borders on components.
+ */
+.public-theme-root {
+  --ds-shadow-sm: 0 1px 2px rgb(26 31 38 / 6%), 0 1px 3px rgb(26 31 38 / 5%);
+  --ds-shadow-md: 0 10px 30px rgb(26 31 38 / 9%), 0 2px 8px rgb(26 31 38 / 5%);
+  --ds-shadow-lg: 0 24px 64px rgb(26 31 38 / 14%), 0 6px 18px rgb(26 31 38 / 7%);
+  --ds-shadow-focus: 0 0 0 3px color-mix(in srgb, var(--ds-color-focus) 38%, transparent);
+}
+
+.public-theme-root[data-theme="dark"],
+html[data-public-theme="dark"] .public-theme-root {
+  --ds-shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
+  --ds-shadow-md: 0 14px 36px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 30%);
+  --ds-shadow-lg: 0 32px 90px rgb(0 0 0 / 55%), 0 8px 24px rgb(0 0 0 / 35%);
+  --ds-shadow-focus: 0 0 0 3px color-mix(in srgb, var(--ds-color-focus) 42%, transparent);
+}

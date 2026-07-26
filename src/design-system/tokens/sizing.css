@@ -1,0 +1,10 @@
+.public-theme-root {
+  --ds-control-sm: 2.75rem;
+  --ds-control-md: 2.75rem;
+  --ds-control-lg: 3.25rem;
+  --ds-touch-target: 2.75rem;
+  --ds-container: 78rem;
+  --ds-container-copy: 46rem;
+  --ds-header-height: 5rem;
+  --ds-header-height-compact: 4rem;
+}

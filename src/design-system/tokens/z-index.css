@@ -1,0 +1,8 @@
+.public-theme-root {
+  --ds-z-base: 0;
+  --ds-z-sticky: 20;
+  --ds-z-navigation: 30;
+  --ds-z-popover: 60;
+  --ds-z-dialog: 80;
+  --ds-z-toast: 90;
+}

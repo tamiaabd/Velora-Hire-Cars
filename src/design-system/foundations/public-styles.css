@@ -1,0 +1,138 @@
+@import "../tokens/color.css";
+@import "../tokens/typography.css";
+@import "../tokens/spacing.css";
+@import "../tokens/sizing.css";
+@import "../tokens/radius.css";
+@import "../tokens/shadow.css";
+@import "../tokens/motion.css";
+@import "../tokens/z-index.css";
+@import "./focus-and-accessibility.css";
+@import "./brand-logo.css";
+
+html[data-public-theme] {
+  /* Theme the document background for overscroll areas in dark mode. The public
+     theme root owns the visible content background and foreground color, so this
+     rule stays on the html element only and never touches the admin body. */
+  background: var(--ds-color-canvas);
+  /* Keep in-page anchors (#services, #how-booking-works, booking sections) clear
+     of the sticky header, which is 5rem tall (4rem once compressed). */
+  scroll-padding-top: 5.5rem;
+}
+
+/* Horizontal padding that respects device safe areas (notches) on the public shell. */
+.ds-safe-inline {
+  padding-inline-start: max(var(--ds-gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--ds-gutter), env(safe-area-inset-right));
+}
+
+.public-theme-root:not([data-ds-portal]) {
+  min-height: 100%;
+  background: var(--ds-color-canvas);
+  color: var(--ds-color-foreground);
+}
+
+.public-theme-root {
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-leading-body);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes ds-overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ds-distance-small)) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ds-overlay-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--ds-distance-small)) scale(0.99);
+  }
+}
+
+@keyframes ds-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.public-theme-root *,
+.public-theme-root *::before,
+.public-theme-root *::after {
+  border-color: var(--ds-color-border);
+}
+
+.public-theme-root button,
+.public-theme-root input,
+.public-theme-root textarea,
+.public-theme-root select {
+  font: inherit;
+}
+
+.public-theme-root h1,
+.public-theme-root h2,
+.public-theme-root h3 {
+  text-wrap: balance;
+}
+
+.public-theme-root p {
+  text-wrap: pretty;
+}
+
+.public-theme-root [data-tabular] {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-public-theme="light"] .pac-container,
+html[data-public-theme="dark"] .pac-container {
+  z-index: 1000;
+  margin-top: 0.25rem;
+  border: 1px solid var(--ds-color-border, #cdd2d6);
+  border-radius: 0.625rem;
+  background: var(--ds-color-surface-raised, #fff);
+  color: var(--ds-color-foreground, #171b1f);
+  box-shadow: var(--ds-shadow-lg, 0 24px 72px rgb(13 16 19 / 16%));
+  font-family: var(--ds-font-ui, sans-serif);
+}
+
+html[data-public-theme="dark"] .pac-container {
+  --ds-color-border: #343d44;
+  --ds-color-surface-raised: #1d242a;
+  --ds-color-foreground: #f3f3ef;
+  --ds-shadow-lg: 0 28px 80px rgb(0 0 0 / 44%);
+}
+
+html[data-public-theme] .pac-item {
+  min-height: 2.75rem;
+  border-top-color: var(--ds-color-border);
+  color: var(--ds-color-foreground);
+  cursor: pointer;
+  padding: 0.65rem 0.8rem;
+}
+
+html[data-public-theme] .pac-item:hover,
+html[data-public-theme] .pac-item-selected {
+  background: var(--ds-color-surface-interactive, rgb(127 127 127 / 12%));
+}
+
+html[data-public-theme] .pac-item-query {
+  color: var(--ds-color-foreground);
+}
+
+@media (max-width: 640px) {
+  .public-theme-root input,
+  .public-theme-root textarea,
+  .public-theme-root select {
+    font-size: 1rem;
+  }
+}
