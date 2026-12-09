@@ -25,12 +25,7 @@ export const defaultTermsPage: EditablePageContent = {
       id: "fares-payment",
       heading: "Fares and payment",
       body:
-        "The booking flow shows a fare estimate and itemised adjustments before submission. The server independently recalculates the route and fare and its confirmed amount is authoritative.\n\n" +
-        "Minimum fares are $30 for a standard booking, $45 for a recognised airport pickup, and $40 for a recognised airport drop-off. After the applicable minimum is enforced, a configurable night percentage applies once when the pickup time falls in the displayed Australia/Sydney night-pricing window. Airport-to-airport trips use the higher airport-pickup minimum. Multi-stop bookings receive the night adjustment only once.\n\n" +
-        "The calculation also reflects route distance, fixed-fare or metered-estimate choice, vehicle/service, eligible extra passengers, baby seat, and the current global fare adjustment. The exact active night percentage and hours are shown in the booking flow. See the Fare pricing policy for the complete calculation order, included items, and possible charges not included in the website amount.\n\n" +
-        "If you choose online payment, Stripe may authorize the fare before dispatch. The card is intended to be captured only when the ride is marked completed. If you choose pay to driver, the fare is paid directly to the driver.\n\n" +
-        "Fixed fare means the fare shown for the selected route, vehicle/service, passenger count, baby seat choice, and pickup time applies to that confirmed booking request. We do not add a separate website booking charge after the fixed fare is confirmed.\n\n" +
-        "If you ask to change the pickup, destination, route, vehicle/service, passenger requirements, pickup time, or add a new service after confirmation, dispatch may provide a new fare before continuing with the changed request.",
+        "Dispatch calculates the fare from the route, pickup time, vehicle, and trip requirements. Payment preferences are recorded for dispatch to arrange. Submitting a request does not charge or authorize a card. If you ask to change a confirmed trip, dispatch may provide a revised fare before proceeding.",
     },
     {
       id: "customer-cancellation",

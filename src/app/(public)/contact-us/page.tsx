@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { ContactActions } from "@/features/company-content/components/contact-actions";
+import { ContactForm } from "@/features/company-content/components/contact-form";
 import { LegalPage } from "@/features/company-content/components/legal-page";
 import { businessInfo } from "@/features/company-content/business-info";
 
 export const metadata: Metadata = {
-  title: "Contact us | Velora Hire Cars",
+  title: "Contact us",
   description:
-    "Contact Velora Hire Cars for bookings, support, privacy, and general enquiries.",
+    "Contact Velora Hire Cars about a Sydney chauffeur booking, an existing trip, privacy questions or general enquiries.",
+  alternates: { canonical: "/contact-us" },
 };
 
 export default function ContactUsPage() {
@@ -53,6 +55,11 @@ export default function ContactUsPage() {
           )}
         </dl>
         <ContactActions />
+      </section>
+
+      <section className="space-y-4">
+        <h2>Send us a message</h2>
+        <ContactForm />
       </section>
 
       <section>

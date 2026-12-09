@@ -40,7 +40,7 @@ export default function PublicError({
           Something went wrong
         </h1>
         <p className="text-[var(--ds-color-foreground-muted)]">
-          We couldn&apos;t load this page. Please try again, or call us to arrange your Sydney taxi
+          We couldn&apos;t load this page. Please try again, or call us to arrange your Sydney chauffeur
           directly.
         </p>
       </div>

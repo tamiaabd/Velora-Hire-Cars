@@ -41,7 +41,7 @@ service cloud.firestore {
     }
 
     match /settings/{docId} {
-      allow read: if true;
+      allow read: if isAdmin();
       // Fare settings are written through the authenticated updateFareSettings
       // callable so validation cannot be bypassed by a direct client write.
       allow write: if false;

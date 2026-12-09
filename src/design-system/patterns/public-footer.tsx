@@ -154,7 +154,7 @@ export function PublicFooter({
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(5,minmax(0,1fr))]">
           <div className="max-w-md">
             <p>
-              <BrandLogo size={48} alt={brandTagline ? `${brandName} ${brandTagline}` : brandName} />
+              <BrandLogo size={43.2} alt={brandTagline ? `${brandName} ${brandTagline}` : brandName} />
             </p>
             {description ? (
               <div className="mt-4 text-sm leading-6 text-[var(--ds-color-foreground-muted)]">

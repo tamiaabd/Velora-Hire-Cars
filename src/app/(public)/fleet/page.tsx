@@ -10,9 +10,10 @@ import { CookieSettingsButton } from "@/app/cookie-settings-button";
 import luxe from "@/features/public-site/components/luxe-homepage.module.css";
 
 export const metadata: Metadata = {
-  title: "Our fleet",
+  title: "Luxury Chauffeur Fleet",
   description:
-    "Explore the Velora fleet — 24 luxury sedans, SUVs and people movers from Lexus to Rolls-Royce, with professional chauffeurs across Australia.",
+    "Explore the Velora fleet: executive and luxury sedans, SUVs and people movers, each booked with a professional chauffeur in Sydney.",
+  alternates: { canonical: "/fleet" },
 };
 
 const fleetNavigation = [
@@ -20,7 +21,6 @@ const fleetNavigation = [
   { label: "Fleet", href: "/fleet" },
   { label: "Services", href: "/#services" },
   { label: "About Us", href: "/about-us" },
-  { label: "Reviews", href: "/#reviews" },
   { label: "Contact", href: "/contact-us" },
 ] as const;
 
@@ -35,9 +35,7 @@ export default function FleetPage() {
         brandName="Velora"
         brandTagline="Hire Cars"
         navigation={fleetNavigation}
-        phone={businessInfo.phoneDisplay}
-        phoneLabel="Call"
-        phoneSubtext="24/7 Bookings"
+        whatsappHref={businessInfo.whatsappUrl}
       />
 
       <main id="main-content" tabIndex={-1} className="outline-none">

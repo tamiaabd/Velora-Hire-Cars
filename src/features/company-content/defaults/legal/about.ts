@@ -13,8 +13,12 @@ export const defaultAboutPage: EditablePageContent = {
       id: "about-business",
       heading: `About ${businessInfo.name}`,
       body:
-        `${businessInfo.name} is a Sydney taxi booking and dispatch service. You book online or by phone, we arrange a licensed driver or operator, and the driver provides your ride — we are the booking service, not the vehicle operator on the road.\n\n` +
-        `${businessInfo.name} takes booking requests for Sydney pickups, airport transfers, group travel, wheelchair-accessible cab requests where available, baby seat requests, and point-to-point trips.\n\n` +
+        `${businessInfo.name} is a Sydney chauffeur booking and dispatch service. You book online, by phone or on WhatsApp, we arrange a licensed professional chauffeur, and the chauffeur provides your ride — we are the booking service, not the vehicle operator on the road.
+
+` +
+        `${businessInfo.name} takes bookings for airport transfers, corporate travel, wedding cars, event and cruise transfers, wine tours, golf transfers and long-distance travel, in executive and luxury sedans, SUVs and people movers. We take bookings 24/7, track flights for airport pickups, provide child seats on request and offer corporate accounts for businesses.
+
+` +
         "The booking form collects the trip details needed to quote and confirm the ride. If a booking is urgent or needs a change, call us directly.",
     },
     {

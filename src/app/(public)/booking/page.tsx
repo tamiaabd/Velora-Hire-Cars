@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { BookingPublicPage } from "@/features/booking/components/booking-public-page";
 
 export const metadata: Metadata = {
-  title: "Book a Sydney taxi",
+  title: "Book a Chauffeur in Sydney",
   description:
-    "Complete one guided form for a Sydney local, airport, maxi or wheelchair-accessible taxi request, with a clear fare estimate.",
+    "Book a chauffeur-driven car in Sydney. Choose an executive sedan, first class sedan, luxury people mover or minibus, see your fare estimate and send a request.",
   alternates: { canonical: "/booking" },
 };
 

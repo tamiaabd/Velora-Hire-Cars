@@ -12,7 +12,6 @@ import { LuxeFleetCarousel } from "@/features/public-site/components/luxe-fleet-
 import { LuxeHero } from "@/features/public-site/components/luxe-hero";
 import { LuxeHowItWorks } from "@/features/public-site/components/luxe-how-it-works";
 import { LuxeInstantBooking } from "@/features/public-site/components/luxe-instant-booking";
-import { LuxeReviews } from "@/features/public-site/components/luxe-reviews";
 import { LuxeServices } from "@/features/public-site/components/luxe-services";
 import { LuxeWhyChoose } from "@/features/public-site/components/luxe-why-choose";
 import { LUXE_SERVICES } from "@/features/public-site/data/luxe-homepage-data";
@@ -27,7 +26,6 @@ const homepageNavigation = [
   { label: "Corporate", href: "#services" },
   { label: "Weddings", href: "#services" },
   { label: "About Us", href: "/about-us" },
-  { label: "Reviews", href: "#reviews" },
   { label: "Contact", href: "/contact-us" },
 ] as const;
 
@@ -60,13 +58,11 @@ export function PublicHomepage() {
           brandName="Velora"
           brandTagline="Hire Cars"
           navigation={homepageNavigation}
-          phone={businessInfo.phoneDisplay}
-          phoneLabel="Call"
-          phoneSubtext="24/7 Bookings"
+          whatsappHref={businessInfo.whatsappUrl}
           bookingLabel="Book now"
           onBookingClick={handleBookingClick}
           compressionTargetId="homepage-title"
-          onPhoneClick={handlePhoneClick}
+          onWhatsAppClick={trackContactConversion}
         />
       }
       footer={
@@ -88,7 +84,6 @@ export function PublicHomepage() {
           ]}
           companyLinks={[
             { label: "About Us", href: "/about-us" },
-            { label: "Reviews", href: "#reviews" },
             { label: "Contact Us", href: "/contact-us" },
           ]}
           supportLinks={[
@@ -118,22 +113,21 @@ export function PublicHomepage() {
       }
     >
       <div className={base.page}>
-        <LuxeHero onBookClick={handleBookingClick}>
+        <LuxeHero onBookClick={handleBookingClick} onWhatsAppClick={trackContactConversion}>
           <JourneyLauncher />
         </LuxeHero>
         <LuxeWhyChoose />
         <LuxeServices />
         <LuxeFleetCarousel />
         <LuxeHowItWorks />
-        <section className={`${luxe.section} ${luxe.sectionSubtle}`} aria-label="Reviews and instant booking">
+        <section className={`${luxe.section} ${luxe.sectionSubtle}`} aria-label="Instant booking">
           <div className={luxe.container}>
-            <div className={luxe.reviewBookingRow}>
-              <LuxeReviews />
+            <div className={luxe.instantBookingRow}>
               <LuxeInstantBooking />
             </div>
           </div>
         </section>
-        <AssistanceBar onPhoneClick={handlePhoneClick} onEmailClick={handleEmailClick} />
+        <AssistanceBar onPhoneClick={handlePhoneClick} onWhatsAppClick={trackContactConversion} onEmailClick={handleEmailClick} />
       </div>
     </PublicShell>
   );

@@ -51,7 +51,6 @@ export function LuxeFleetCarousel() {
                     <Luggage aria-hidden="true" size={15} /> {vehicle.luggage}
                   </span>
                 </p>
-                <p className={styles.fleetCardPrice}>From ${vehicle.priceFrom} / hour</p>
                 <ButtonLink href="/fleet" variant="ghost" shape="pill">
                   View details
                 </ButtonLink>

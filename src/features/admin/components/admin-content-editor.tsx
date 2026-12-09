@@ -839,13 +839,14 @@ function PagePanel({
 }: PagePanelProps) {
   // The privacy and terms "last updated" date is pinned to the deployed legal copy
   // by the content normalizer, so the field is read-only here to match what persists.
-  const updatedManaged = pageKey === "privacy" || pageKey === "terms";
+  const sectionsManaged = pageKey === "fare" || pageKey === "payment";
+  const updatedManaged = pageKey === "privacy" || pageKey === "terms" || sectionsManaged;
   return (
     <section className="space-y-4 rounded-md border border-slate-200 bg-white p-4 shadow-sm">
       <PanelHeading
         title={`${page.title} page`}
-        actionLabel="Add section"
-        onAction={() => onAddSection(pageKey)}
+        actionLabel={sectionsManaged ? undefined : "Add section"}
+        onAction={sectionsManaged ? undefined : () => onAddSection(pageKey)}
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <TextField
@@ -887,22 +888,27 @@ function PagePanel({
         </div>
       )}
 
+      {sectionsManaged && <p className="text-sm text-slate-600">These sections follow the published booking and payment flow.</p>}
       <div className="grid gap-4">
         {page.sections.map((section, index) => (
           <div key={section.id} className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-4">
-            <div className="flex justify-end">
-              <IconButton label="Remove section" onClick={() => onRemoveSection(pageKey, index)} />
-            </div>
+            {!sectionsManaged && (
+              <div className="flex justify-end">
+                <IconButton label="Remove section" onClick={() => onRemoveSection(pageKey, index)} />
+              </div>
+            )}
             <TextField
               id={`${pageKey}-${section.id}-heading`}
               label="Section heading"
               value={section.heading}
+              disabled={sectionsManaged}
               onChange={(value) => onUpdateSection(pageKey, index, { heading: value })}
             />
             <AreaField
               id={`${pageKey}-${section.id}-body`}
               label="Section body"
               value={section.body}
+              disabled={sectionsManaged}
               minHeightClassName="min-h-52"
               onChange={(value) => onUpdateSection(pageKey, index, { body: value })}
             />
@@ -962,6 +968,7 @@ function TextField({ id, label, onChange, type = "text", value, disabled, note }
 interface AreaFieldProps {
   id: string;
   label: string;
+  disabled?: boolean;
   minHeightClassName?: string;
   onChange: (value: string) => void;
   value: string;
@@ -970,6 +977,7 @@ interface AreaFieldProps {
 function AreaField({
   id,
   label,
+  disabled,
   minHeightClassName = "min-h-32",
   onChange,
   value,
@@ -979,6 +987,7 @@ function AreaField({
       <Label htmlFor={id}>{label}</Label>
       <Textarea
         id={id}
+        disabled={disabled}
         className={minHeightClassName}
         value={value}
         onChange={(event) => onChange(event.target.value)}

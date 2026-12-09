@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     template: "%s | Velora Hire Cars",
   },
   description:
-    "Request a Sydney taxi for local, airport, maxi and wheelchair-accessible travel.",
+    "Chauffeur-driven luxury cars in Sydney for airport transfers, corporate travel, weddings and events.",
   icons: {
     icon: [
       { url: "/favicon-32.png", type: "image/png", sizes: "32x32" },
@@ -33,14 +33,14 @@ export const metadata: Metadata = {
     siteName: businessInfo.name,
     title: "Velora Hire Cars",
     description:
-      "Request a Sydney taxi for local, airport, maxi and wheelchair-accessible travel.",
+      "Chauffeur-driven luxury cars in Sydney for airport transfers, corporate travel, weddings and events.",
     images: [{ url: "/images/og-share.jpg", width: 1200, height: 630, alt: "Velora Hire Cars" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Velora Hire Cars",
     description:
-      "Request a Sydney taxi for local, airport, maxi and wheelchair-accessible travel.",
+      "Chauffeur-driven luxury cars in Sydney for airport transfers, corporate travel, weddings and events.",
     images: ["/images/og-share.jpg"],
   },
 };

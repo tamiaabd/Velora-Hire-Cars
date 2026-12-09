@@ -2,16 +2,14 @@ import { Mail, MessageCircle, Phone } from "lucide-react";
 import { businessInfo } from "@/features/company-content/business-info";
 import styles from "@/features/public-site/components/luxe-homepage.module.css";
 
-/** PLACEHOLDER WhatsApp number (international format, no +) — replace with the real one. */
-const WHATSAPP_NUMBER = "61400000000";
-
 interface AssistanceBarProps {
   onPhoneClick?: () => void;
+  onWhatsAppClick?: () => void;
   onEmailClick?: () => void;
 }
 
 /** "Need assistance?" strip — phone / WhatsApp / email contact tiles. */
-export function AssistanceBar({ onPhoneClick, onEmailClick }: AssistanceBarProps) {
+export function AssistanceBar({ onPhoneClick, onWhatsAppClick, onEmailClick }: AssistanceBarProps) {
   return (
     <section className={styles.section} aria-labelledby="assistance-title">
       <div className={styles.container}>
@@ -47,18 +45,21 @@ export function AssistanceBar({ onPhoneClick, onEmailClick }: AssistanceBarProps
             </span>
           </a>
 
-          <a
-            className={styles.assistanceLink}
-            href={`https://wa.me/${WHATSAPP_NUMBER}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle aria-hidden="true" size={22} strokeWidth={1.6} />
-            <span>
-              <span className={styles.assistanceLinkValue}>Chat on WhatsApp</span>
-              <span className={styles.assistanceLinkLabel}>Instant Support</span>
-            </span>
-          </a>
+          {businessInfo.whatsappUrl && (
+            <a
+              className={styles.assistanceLink}
+              href={businessInfo.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onWhatsAppClick}
+            >
+              <MessageCircle aria-hidden="true" size={22} strokeWidth={1.6} />
+              <span>
+                <span className={styles.assistanceLinkValue}>Chat on WhatsApp</span>
+                <span className={styles.assistanceLinkLabel}>Instant Support</span>
+              </span>
+            </a>
+          )}
 
           <a
             className={styles.assistanceLink}

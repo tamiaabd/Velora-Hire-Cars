@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useBookingStore } from "@/features/booking/store/booking-store";
-import type { BookingCheckoutResult } from "@/features/booking/types/booking";
+import type { BookingReceipt } from "@/features/booking/types/booking";
 
 export type BookingReturnState =
   | { kind: "none" }
@@ -12,7 +12,7 @@ export type BookingReturnState =
 
 export function interpretBookingReturn(
   url: URL,
-  recovered: BookingCheckoutResult | null,
+  recovered: BookingReceipt | null,
 ): BookingReturnState {
   const bookingId = url.searchParams.get("booking_id")?.trim() ?? "";
   const hasCheckoutSession = Boolean(url.searchParams.get("checkout_session_id")?.trim());

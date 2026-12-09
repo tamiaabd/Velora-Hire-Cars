@@ -12,6 +12,7 @@ export interface BookingSectionProps extends Omit<React.HTMLAttributes<HTMLEleme
   eyebrow?: React.ReactNode;
   status?: BookingSectionStatus;
   actions?: React.ReactNode;
+  compact?: boolean;
   children: React.ReactNode;
 }
 
@@ -24,6 +25,7 @@ export const BookingSection = React.forwardRef<HTMLElement, BookingSectionProps>
       eyebrow,
       status = "default",
       actions,
+      compact,
       children,
       className,
       ...props
@@ -39,6 +41,12 @@ export const BookingSection = React.forwardRef<HTMLElement, BookingSectionProps>
         className={cn("scroll-mt-32", className)}
         {...props}
       >
+        {compact ? (
+          <div className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-color-border)] bg-[var(--ds-color-surface)] p-3 sm:p-4">
+            <h2 id={titleId} className="mb-3 text-base font-semibold">{title}</h2>
+            {children}
+          </div>
+        ) : (
         <Surface variant="raised" padding="lg" className={cn(status === "error" && "border-[var(--ds-color-danger)]")}>
           <header className="mb-6 flex flex-col gap-4 border-b border-[var(--ds-color-border)] pb-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
@@ -78,6 +86,7 @@ export const BookingSection = React.forwardRef<HTMLElement, BookingSectionProps>
           </header>
           {children}
         </Surface>
+        )}
       </section>
     );
   },

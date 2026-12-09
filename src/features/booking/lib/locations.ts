@@ -40,6 +40,14 @@ export const AUSTRALIAN_PLACE_PRESETS: Location[] = [
     source: "preset",
   },
   {
+    id: "sydney-cbd",
+    label: "Sydney CBD",
+    address: "Sydney CBD, Sydney NSW 2000, Australia",
+    lat: -33.8688,
+    lng: 151.2093,
+    source: "preset",
+  },
+  {
     id: "sydney-opera-house",
     label: "Sydney Opera House",
     address: "Bennelong Point, Sydney NSW 2000, Australia",
@@ -77,6 +85,12 @@ const SYDNEY_CENTER = {
   lat: -33.8688,
   lng: 151.2093,
 };
+
+export function isSpecificGeocode(result: google.maps.GeocoderResult): boolean {
+  return !result.partial_match && result.types.some((type) =>
+    type !== "political" && type !== "country" && !type.startsWith("administrative_area_level_"),
+  );
+}
 
 function hashText(text: string) {
   return text.split("").reduce((total, char) => total + char.charCodeAt(0), 0);
@@ -159,7 +173,7 @@ export async function geocodeAddressToLocation(
     const result = response.results[0];
     const geometry = result?.geometry?.location;
 
-    if (!geometry) {
+    if (!geometry || !isSpecificGeocode(result)) {
       return manualFallback;
     }
 

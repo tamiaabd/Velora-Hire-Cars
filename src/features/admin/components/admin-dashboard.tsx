@@ -43,7 +43,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminContentEditor } from "@/features/admin/components/admin-content-editor";
 import { AdminAnalytics } from "@/features/admin/components/admin-analytics";
-import { AdminFareControl } from "@/features/admin/components/admin-fare-control";
+import { SHARED_ADMIN_PORTAL_URL } from "@/features/admin/shared-portal";
 import { AdminSmsPanel } from "@/features/admin/components/admin-sms-panel";
 import { getClientAuth, getClientDb, isFirebaseConfigured } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
@@ -877,7 +877,7 @@ export function AdminDashboard() {
             <p className="text-xs font-bold uppercase text-slate-500">Velora Hire Cars</p>
             <h1 className="text-2xl font-bold text-navy">
               {activeView === "bookings"
-                ? "Booking requests"
+                ? "Booking history"
                 : activeView === "analytics"
                   ? "Analytics"
                 : activeView === "sms"
@@ -895,11 +895,9 @@ export function AdminDashboard() {
         </div>
       </header>
 
-      {activeView !== "analytics" && (
-        <div className="mx-auto max-w-7xl px-5 pt-5">
-          <AdminFareControl />
-        </div>
-      )}
+      <div className="mx-auto max-w-7xl px-5 pt-5 text-sm">
+        For current bookings, fare settings and messages, <a href={SHARED_ADMIN_PORTAL_URL} className="font-semibold underline">open the shared admin</a>.
+      </div>
 
       {activeView === "bookings" ? (
         <div className="mx-auto grid max-w-7xl gap-5 px-5 pb-24 pt-5 lg:grid-cols-[380px_1fr] lg:pb-5">

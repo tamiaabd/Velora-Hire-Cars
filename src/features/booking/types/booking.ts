@@ -8,7 +8,9 @@ export type LocationKind = "pickup" | "destination";
 
 export type LocationSource = "places" | "map" | "preset" | "manual" | "current";
 
-export type PaymentMethod = "online" | "pay_to_driver" | "cabcharge";
+export type BookingPaymentPreference = "pay_to_driver" | "pay_card_to_driver" | "cabcharge";
+
+export type PaymentMethod = "online" | BookingPaymentPreference;
 
 export type BookingStatus =
   | "payment_pending"
@@ -81,6 +83,7 @@ export interface RouteMetrics {
 }
 
 export interface BookingRequestPayload {
+  checkoutAttemptId?: string;
   analyticsSessionId?: string;
   pickup: Location;
   destination: Location;
@@ -102,14 +105,38 @@ export interface BookingRequestPayload {
   legalAccepted: boolean;
 }
 
-export interface BookingCheckoutResult {
+export interface BookingReceipt {
+  backend?: "shared";
   bookingId: string;
   displayId?: string;
-  checkoutUrl?: string;
   cancelToken?: string;
+  fareCents?: number;
   status: BookingStatus;
   paymentStatus: BookingPaymentStatus;
   paymentMethod: PaymentMethod;
+}
+
+export type VeloraBookingRequest = Omit<
+  BookingRequestPayload,
+  "fixedPrice" | "checkoutAttemptId" | "clientEstimatedFareCents" | "analyticsSessionId" | "paymentMethod"
+> & { requestId: string; paymentMethod: BookingPaymentPreference };
+
+export type VeloraFarePreviewRequest = Pick<VeloraBookingRequest,
+  "pickup" | "destination" | "stops" | "bookingType" | "scheduledAt" | "vehicle" |
+  "passengerCount" | "babySeat" | "airportDirection" | "airportTerminalId"
+>;
+
+export interface VeloraFarePreview {
+  fareCents: number;
+  routeDistanceKm: number;
+  routeDurationText: string | null;
+  fareBreakdown: Pick<FareBreakdown,
+    "calculatedFareCents" | "minimumAdjustmentCents" | "eveningSurchargeCents" | "airportPickupTollCents"
+  >;
+}
+
+export interface BookingCheckoutResult extends BookingReceipt {
+  checkoutUrl?: string;
   fare: number;
   currency: BookingCurrency;
   routeDistanceKm: number;

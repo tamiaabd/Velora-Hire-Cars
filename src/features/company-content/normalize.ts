@@ -211,8 +211,16 @@ export function normalizeCompanyContent(value: unknown): CompanyContent {
         ...normalizePage(pages.terms, defaultCompanyContent.pages.terms),
         updated: defaultCompanyContent.pages.terms.updated,
       },
-      fare: normalizePage(pages.fare, defaultCompanyContent.pages.fare),
-      payment: normalizePage(pages.payment, defaultCompanyContent.pages.payment),
+      fare: {
+        ...normalizePage(pages.fare, defaultCompanyContent.pages.fare),
+        updated: defaultCompanyContent.pages.fare.updated,
+        sections: defaultCompanyContent.pages.fare.sections,
+      },
+      payment: {
+        ...normalizePage(pages.payment, defaultCompanyContent.pages.payment),
+        updated: defaultCompanyContent.pages.payment.updated,
+        sections: defaultCompanyContent.pages.payment.sections,
+      },
       cookies: normalizePage(pages.cookies, defaultCompanyContent.pages.cookies),
       refund: normalizePage(pages.refund, defaultCompanyContent.pages.refund),
       cancellation: normalizePage(pages.cancellation, defaultCompanyContent.pages.cancellation),

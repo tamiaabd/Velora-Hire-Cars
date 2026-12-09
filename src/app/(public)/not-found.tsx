@@ -28,13 +28,13 @@ export default function NotFound() {
           We couldn&apos;t find that page
         </h1>
         <p className="text-[var(--ds-color-foreground-muted)]">
-          The page may have moved or no longer exists. Start a Sydney taxi booking, return home, or
+          The page may have moved or no longer exists. Start a Sydney chauffeur booking, return home, or
           call us for help.
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         <ButtonLink href="/booking" variant="primary">
-          Book a Taxi
+          Book a chauffeur
         </ButtonLink>
         <ButtonLink href="/" variant="outline">
           <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.8} />

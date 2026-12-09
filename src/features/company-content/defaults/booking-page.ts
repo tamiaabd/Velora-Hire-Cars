@@ -7,9 +7,7 @@ export const defaultBookingPageContent = {
   eyebrow: "Booking composer",
   title: "Compose your Sydney journey",
   description:
-    "Complete every section in any order. We calculate an estimate here, then the server confirms the route and fare when you submit.",
-  estimateLabel: "Estimated fare",
-  confirmedFareLabel: "Confirmed fare",
+    "Review your trip and send your request to dispatch.",
   dispatchNotice:
     "Submitting a request does not guarantee a vehicle until dispatch confirms it.",
 } as const;

@@ -32,9 +32,8 @@ export function DateTimeSection({
   return (
     <BookingSection
       id="date-time"
-      eyebrow="02"
+      compact
       title="Date and time"
-      description="Book the next available chauffeur or schedule up to 90 days ahead in Sydney time."
       status={errorFor("scheduledAt") ? "error" : "default"}
     >
       <fieldset>

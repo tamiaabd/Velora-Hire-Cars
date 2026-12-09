@@ -24,10 +24,10 @@ export function ContactSection({
 }) {
   const contact = useBookingStore((state) => state.contact);
   const setContact = useBookingStore((state) => state.setContact);
-  const [phoneInput, setPhoneInput] = useState(() =>
-    contact.phone.trim().startsWith("+")
-      ? contact.phone
-      : `${contact.countryCode}${contact.phone ? ` ${contact.phone}` : ""}`,
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const phoneInput = phoneDraft ?? contact.phoneE164 ?? (
+    contact.phone.trim().startsWith("+") ? contact.phone :
+      `${contact.countryCode}${contact.phone ? ` ${contact.phone}` : ""}`
   );
   const [phoneTouched, setPhoneTouched] = useState(false);
   const selectedCountry = getSupportedCountry(contact.countryIso);
@@ -46,7 +46,7 @@ export function ContactSection({
   function handlePhoneChange(value: string) {
     changed("contactPhone");
     setPhoneTouched(false);
-    setPhoneInput(value);
+    setPhoneDraft(value);
     const detected = detectInternationalCallingCode(value, contact.countryIso);
     setContact({
       phone: value,
@@ -62,7 +62,7 @@ export function ContactSection({
     setPhoneTouched(true);
     const result = normalizePhoneNumber(phoneInput, selectedCountry);
     if (result.status === "valid") {
-      setPhoneInput(result.e164);
+      setPhoneDraft(null);
       setContact({
         countryIso: result.countryIso,
         countryCode: result.countryCode,
@@ -77,12 +77,11 @@ export function ContactSection({
   return (
     <BookingSection
       id="contact"
-      eyebrow="05"
+      compact
       title="Contact details"
-      description="Dispatch uses these details to identify the passenger and contact you about the request."
       status={errorFor("contactName") || errorFor("contactPhone") || errorFor("contactEmail") ? "error" : "default"}
     >
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div id="field-contact-name">
           <FieldLabel htmlFor="contact-name">Passenger name</FieldLabel>
           <Input
@@ -113,7 +112,7 @@ export function ContactSection({
             autoComplete="email"
             value={contact.email}
             invalid={Boolean(errorFor("contactEmail"))}
-            aria-describedby={errorFor("contactEmail") ? "contact-email-error" : "contact-email-help"}
+            aria-describedby={errorFor("contactEmail") ? "contact-email-error" : undefined}
             onFocus={() => engage("contactEmail")}
             onBlur={() => onInteract("contactEmail")}
             onChange={(event) => {
@@ -122,7 +121,6 @@ export function ContactSection({
             }}
             placeholder="you@example.com"
           />
-          <FieldDescription id="contact-email-help">Used for booking messages when provided.</FieldDescription>
           <InlineFieldError id="contact-email-error" message={errorFor("contactEmail")} />
         </div>
 
@@ -148,14 +146,14 @@ export function ContactSection({
                     ? trimmed.slice(internationalPrefix.length).trim()
                     : contact.phone;
                   const nextInput = `${nextCountryCode}${nationalPhone ? ` ${nationalPhone}` : ""}`;
-                  setPhoneInput(nextInput);
+                  setPhoneDraft(nextInput);
                   setContact({ countryIso, countryCode: nextCountryCode, phone: nationalPhone, phoneE164: undefined });
                 }}
                 className="h-11 w-full appearance-none rounded-[var(--ds-radius-md)] border border-[var(--ds-color-border)] bg-[var(--ds-color-surface)] py-2 pl-3 pr-8 text-sm font-semibold text-[var(--ds-color-foreground)] outline-none focus:border-[var(--ds-color-focus)] focus:ring-2 focus:ring-[var(--ds-color-focus)]/20"
               >
                 {!selectedCountry && <option value="" disabled>Code</option>}
                 {countryCallingCodeOptions.map((option) => (
-                  <option key={option.country} value={option.country}>{option.flag} {option.symbol} {option.code}</option>
+                  <option key={option.country} value={option.country}>{option.symbol} {option.code}</option>
                 ))}
               </select>
               <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-color-foreground-muted)]" aria-hidden="true" />
@@ -182,6 +180,9 @@ export function ContactSection({
           <InlineFieldError id="contact-phone-error" message={errorFor("contactPhone")} />
         </div>
       </div>
+      <p className="mt-3 text-sm text-[var(--ds-color-foreground-muted)]">
+        We’ll text your booking reference and fare. Add an email address to receive a copy by email.
+      </p>
     </BookingSection>
   );
 }

@@ -1,5 +1,6 @@
 const configuredBusinessEmail = process.env.NEXT_PUBLIC_BUSINESS_EMAIL?.trim();
 const configuredBusinessDomain = process.env.NEXT_PUBLIC_BUSINESS_DOMAIN?.trim();
+const configuredWhatsAppUrl = process.env.NEXT_PUBLIC_BUSINESS_WHATSAPP_URL?.trim();
 
 export const businessInfo = {
   name: "Velora Hire Cars",
@@ -10,8 +11,10 @@ export const businessInfo = {
   complianceEmail: "compliance@velorachauffeurhirecars.com.au",
   // Driver behaviour and safety reports.
   reportEmail: "report@velorachauffeurhirecars.com.au",
-  phone: "1300123456",
-  phoneDisplay: "1300 123 456",
+  // Owner-supplied business mobile, also used for WhatsApp (9 December 2026).
+  phone: "+61498374409",
+  phoneDisplay: "0498 374 409",
+  whatsappUrl: configuredWhatsAppUrl || "https://wa.me/61498374409",
   // Do not publish a partial or placeholder ABN. Add the verified 11-digit ABN here.
   abn: "",
   bspLicenceNumber: "BSP-449254",

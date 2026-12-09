@@ -38,6 +38,7 @@ function validState(overrides: Partial<BookingValidationState> = {}): BookingVal
     passengerCount: 1,
     luggage: 0,
     vehicle: "Sedan",
+    vehiclePreference: null,
     contact: {
       name: "Taylor Example",
       countryIso: "AU",

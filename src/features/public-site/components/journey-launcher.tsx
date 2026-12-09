@@ -34,7 +34,7 @@ import styles from "@/features/public-site/components/public-homepage.module.css
  * booking state beyond the user-typed values. It writes pickup/destination
  * (as `source: "manual"` Locations, which the booking page's Places flow will
  * verify), the requested timing, and the passenger count into the existing
- * booking store, then navigates to /booking where the real fare estimate is
+ * booking store, then navigates to /booking where the request is
  * produced. Preset quick-links reuse the existing `?preset=` query contract.
  * Activation analytics fires only on a real submit, never during render.
  */
@@ -126,9 +126,9 @@ export function JourneyLauncher() {
         <form className={styles.launcherForm} onSubmit={handleSubmit} noValidate>
           <div className={styles.launcherField}>
             <div className={styles.launcherFieldHead}>
-              <span className={styles.launcherLabel}>
+              <label className={styles.launcherLabel} htmlFor="launcher-pickup">
                 <MapPin aria-hidden="true" size={15} /> Pickup
-              </span>
+              </label>
             </div>
             <input
               id="launcher-pickup"
@@ -144,9 +144,9 @@ export function JourneyLauncher() {
 
           <div className={styles.launcherField}>
             <div className={styles.launcherFieldHead}>
-              <span className={styles.launcherLabel}>
+              <label className={styles.launcherLabel} htmlFor="launcher-destination">
                 <Navigation aria-hidden="true" size={15} /> Drop
-              </span>
+              </label>
             </div>
             <input
               id="launcher-destination"
@@ -161,9 +161,9 @@ export function JourneyLauncher() {
 
           <div className={styles.launcherField}>
             <div className={styles.launcherFieldHead}>
-              <span className={styles.launcherLabel}>
+              <label className={styles.launcherLabel} htmlFor="launcher-date">
                 <CalendarDays aria-hidden="true" size={15} /> Date
-              </span>
+              </label>
               <button
                 type="button"
                 className={styles.launcherQuick}
@@ -172,22 +172,24 @@ export function JourneyLauncher() {
                 Today
               </button>
             </div>
-            <input
-              id="launcher-date"
-              className={styles.launcherInput}
-              type="date"
-              min={todaySydney}
-              placeholder="Select date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <div className={styles.launcherDateTime} data-empty={!date}>
+              <input
+                id="launcher-date"
+                className={styles.launcherInput}
+                type="date"
+                min={todaySydney}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              {!date && <span className={styles.launcherDateTimeHint} aria-hidden="true">Select date</span>}
+            </div>
           </div>
 
           <div className={styles.launcherField}>
             <div className={styles.launcherFieldHead}>
-              <span className={styles.launcherLabel}>
+              <label className={styles.launcherLabel} htmlFor="launcher-time">
                 <Clock3 aria-hidden="true" size={15} /> Time
-              </span>
+              </label>
               <button
                 type="button"
                 className={styles.launcherQuick}
@@ -196,20 +198,23 @@ export function JourneyLauncher() {
                 Now
               </button>
             </div>
-            <input
-              id="launcher-time"
-              className={styles.launcherInput}
-              type="time"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
+            <div className={styles.launcherDateTime} data-empty={!time}>
+              <input
+                id="launcher-time"
+                className={styles.launcherInput}
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+              {!time && <span className={styles.launcherDateTimeHint} aria-hidden="true">Select time</span>}
+            </div>
           </div>
 
           <div className={styles.launcherField}>
             <div className={styles.launcherFieldHead}>
-              <span className={styles.launcherLabel}>
+              <label className={styles.launcherLabel} htmlFor="launcher-passengers">
                 <Users aria-hidden="true" size={15} /> Passengers
-              </span>
+              </label>
             </div>
             <select
               id="launcher-passengers"

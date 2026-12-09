@@ -1,6 +1,6 @@
 "use client";
 
-import { Phone } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { BookingPageClient } from "@/features/booking/components/booking-page-client";
 import { businessInfo, legalLinks } from "@/features/company-content/business-info";
 import { PublicHeader } from "@/design-system/patterns/public-header";
@@ -14,7 +14,6 @@ const headerNavigation = [
   { label: "Home", href: "/" },
   { label: "Fleet", href: "/fleet" },
   { label: "Services", href: "/#services" },
-  { label: "Reviews", href: "/#reviews" },
   { label: "Contact", href: "/contact-us" },
 ] as const;
 
@@ -31,9 +30,8 @@ export function BookingPublicPage() {
         brandName="Velora"
         brandTagline="Hire Cars"
         navigation={headerNavigation}
-        phone={businessInfo.phoneDisplay}
-        phoneLabel="Call"
-        onPhoneClick={handlePhoneClick}
+        whatsappHref={businessInfo.whatsappUrl}
+        onWhatsAppClick={trackContactConversion}
         bookingLabel="Booking"
       />
       <BookingPageClient />
@@ -54,11 +52,11 @@ export function BookingPublicPage() {
           { label: "Provider", value: businessInfo.bspLicenceStatement },
         ]}
         onCookieSettings={resetMeasurementConsent}
-        actions={
-          <ButtonLink href={`tel:${businessInfo.phone}`} variant="outline" onClick={handlePhoneClick}>
-            <Phone className="h-4 w-4" aria-hidden="true" /> Call now
+        actions={businessInfo.whatsappUrl && (
+          <ButtonLink href={businessInfo.whatsappUrl} target="_blank" variant="outline" onClick={trackContactConversion}>
+            <MessageCircle className="h-4 w-4" aria-hidden="true" /> WhatsApp
           </ButtonLink>
-        }
+        )}
       />
     </div>
   );

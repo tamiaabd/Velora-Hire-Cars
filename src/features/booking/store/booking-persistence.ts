@@ -1,11 +1,12 @@
 import { isActiveAirportTerminalId } from "@/features/booking/lib/airport-fare";
+import { isBookingFareCents } from "@/features/booking/domain/booking-fare";
 import {
   getPersistedCountry,
   normalizeContactPhone,
 } from "@/features/booking/lib/phone-number";
 import type {
   AirportDirection,
-  BookingCheckoutResult,
+  BookingReceipt,
   BookingPaymentStatus,
   BookingStatus,
   BookingType,
@@ -26,12 +27,15 @@ import {
   normalizeOptionalVehicleName,
   normalizePassengerCount,
   normalizePaymentMethod,
+  PREMIUM_VEHICLE_NAME,
   normalizeVehicleName,
+  normalizeVehiclePreference,
   resolveVehicleSelectionForPassengerCount,
 } from "@/features/booking/domain/booking-options";
 
 export const BOOKING_STORAGE_KEY = "silver-taxi-sydney-booking-state";
-export const BOOKING_PERSISTENCE_VERSION = 19;
+export const BOOKING_PERSISTENCE_VERSION = 20;
+const EXPLICIT_AIRPORT_FIELDS_VERSION = 19;
 
 export interface PersistedStopSlot {
   key: string;
@@ -48,6 +52,7 @@ export interface BookingPersistedState {
   paymentMethod: PaymentMethod;
   vehicle: string;
   vehicleToRestore: string | null;
+  vehiclePreference: string | null;
   passengerCount: PassengerCount;
   luggage: LuggageCount;
   bookFullVehicle: boolean;
@@ -59,7 +64,7 @@ export interface BookingPersistedState {
   contact: ContactDetails;
   notes: string;
   legalAccepted: boolean;
-  submittedBooking: BookingCheckoutResult | null;
+  submittedBooking: BookingReceipt | null;
 }
 
 export const BOOKING_PERSISTED_FIELDS = [
@@ -72,6 +77,7 @@ export const BOOKING_PERSISTED_FIELDS = [
   "paymentMethod",
   "vehicle",
   "vehicleToRestore",
+  "vehiclePreference",
   "passengerCount",
   "luggage",
   "bookFullVehicle",
@@ -221,14 +227,10 @@ function normalizeContact(value: unknown): ContactDetails {
   return normalized;
 }
 
-function isStripeCheckoutUrl(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("https://checkout.stripe.com/");
-}
-
 function normalizeSubmittedBooking(
   value: unknown,
   fallbackPaymentMethod: PaymentMethod,
-): BookingCheckoutResult | null {
+): BookingReceipt | null {
   const booking = asRecord(value);
   if (!booking) {
     return null;
@@ -242,14 +244,7 @@ function normalizeSubmittedBooking(
   if (
     !bookingId ||
     !BOOKING_STATUSES.has(status) ||
-    !PAYMENT_STATUSES.has(paymentStatus) ||
-    booking.currency !== "AUD" ||
-    typeof booking.fare !== "number" ||
-    !Number.isFinite(booking.fare) ||
-    booking.fare < 0 ||
-    typeof booking.routeDistanceKm !== "number" ||
-    !Number.isFinite(booking.routeDistanceKm) ||
-    booking.routeDistanceKm < 0
+    !PAYMENT_STATUSES.has(paymentStatus)
   ) {
     return null;
   }
@@ -259,21 +254,15 @@ function normalizeSubmittedBooking(
     ...(typeof booking.displayId === "string" && booking.displayId
       ? { displayId: booking.displayId }
       : {}),
-    ...(isStripeCheckoutUrl(booking.checkoutUrl) ? { checkoutUrl: booking.checkoutUrl } : {}),
+    ...(booking.backend === "shared" ? { backend: "shared" } : {}),
+    ...(booking.backend === "shared" && isBookingFareCents(booking.fareCents) ? { fareCents: booking.fareCents } : {}),
     ...(typeof booking.cancelToken === "string" && booking.cancelToken
       ? { cancelToken: booking.cancelToken }
       : {}),
     status,
     paymentStatus,
     paymentMethod,
-    fare: booking.fare,
-    currency: "AUD",
-    routeDistanceKm: booking.routeDistanceKm,
-    routeDurationText:
-      typeof booking.routeDurationText === "string" ? booking.routeDurationText : null,
-    ...(booking.fareBreakdown && typeof booking.fareBreakdown === "object"
-      ? { fareBreakdown: booking.fareBreakdown as BookingCheckoutResult["fareBreakdown"] }
-      : {}),
+
   };
 }
 
@@ -335,24 +324,28 @@ export function migrateBookingPersistedState(
     passengerCount,
     normalizeOptionalVehicleName(state.vehicleToRestore),
   );
-  const paymentMethod = normalizePaymentMethod(state.paymentMethod);
+  const savedPaymentMethod = normalizePaymentMethod(state.paymentMethod);
+  const paymentMethod = savedPaymentMethod === "online" ||
+    (savedPaymentMethod === "cabcharge" && vehicleSelection.vehicle !== PREMIUM_VEHICLE_NAME)
+    ? "pay_to_driver"
+    : savedPaymentMethod;
   const legacyAirport = inferAirportFromLegacyEndpoints(pickup, destination);
   const airportMode =
-    persistedVersion >= BOOKING_PERSISTENCE_VERSION
+    persistedVersion >= EXPLICIT_AIRPORT_FIELDS_VERSION
       ? state.airportMode === true
       : legacyAirport.airportMode;
   const airportDirection: AirportDirection =
-    persistedVersion >= BOOKING_PERSISTENCE_VERSION
+    persistedVersion >= EXPLICIT_AIRPORT_FIELDS_VERSION
       ? state.airportDirection === "dropoff"
         ? "dropoff"
         : "pickup"
       : legacyAirport.airportDirection;
   const airportTerminalId =
     airportMode &&
-    persistedVersion >= BOOKING_PERSISTENCE_VERSION &&
+    persistedVersion >= EXPLICIT_AIRPORT_FIELDS_VERSION &&
     isActiveAirportTerminalId(state.airportTerminalId)
       ? state.airportTerminalId
-      : airportMode && persistedVersion < BOOKING_PERSISTENCE_VERSION
+      : airportMode && persistedVersion < EXPLICIT_AIRPORT_FIELDS_VERSION
         ? legacyAirport.airportTerminalId
         : null;
   const flightNumber =
@@ -370,6 +363,10 @@ export function migrateBookingPersistedState(
     paymentMethod,
     vehicle: vehicleSelection.vehicle,
     vehicleToRestore: vehicleSelection.vehicleToRestore,
+    vehiclePreference: normalizeVehiclePreference(
+      state.vehiclePreference,
+      vehicleSelection.vehicle,
+    ),
     passengerCount,
     luggage,
     bookFullVehicle,

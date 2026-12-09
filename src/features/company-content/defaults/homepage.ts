@@ -7,7 +7,7 @@ export const defaultHomepageContent: CompanyWebsiteContent = {
     title: "Velora Chauffeur & Hire Cars",
     description: "Premium Chauffeur & Luxury Car Services",
     primaryActionLabel: "Book a Taxi",
-    secondaryActionLabel: "Call 1300 046 956",
+    secondaryActionLabel: "Call 0498 374 409",
   },
   infoRows: [
     {
@@ -48,7 +48,7 @@ export const defaultHomepageContent: CompanyWebsiteContent = {
       title: "Local Taxi",
       eyebrow: "Point to point",
       description:
-        "Everyday Sydney trips — home, work, appointments, and nights out — with a clear fare estimate up front.",
+        "Everyday Sydney trips — home, work, appointments, and nights out — with trip details confirmed by dispatch.",
       metric: "Across Sydney metro",
       icon: "local",
       published: true,
@@ -90,7 +90,7 @@ export const defaultHomepageContent: CompanyWebsiteContent = {
       icon: "route",
       label: "1",
       title: "Enter pickup & destination",
-      text: "Type your pickup and destination addresses to get a clear fare estimate.",
+      text: "Enter your pickup and destination to start a booking request.",
     },
     {
       id: "choose-vehicle",
@@ -148,5 +148,5 @@ export const defaultHomepageContent: CompanyWebsiteContent = {
     },
   ],
   footerText:
-    "A Sydney taxi booking and dispatch service — you book online or by phone and we arrange a licensed driver for local trips, airport transfers, advance bookings, and passenger requests.",
+    "A Sydney chauffeur booking and dispatch service — book online, by phone or on WhatsApp and we arrange a professional chauffeur for airport transfers, corporate travel, weddings, events and long-distance trips.",
 };

@@ -4,11 +4,15 @@ import { doc, onSnapshot } from "firebase/firestore";
 import type { Unsubscribe } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { getClientDb, getClientFunctions } from "@/lib/firebase";
+import { getSharedDb, getSharedFunctions } from "@/lib/shared-firebase";
+import { isBookingFareCents } from "@/features/booking/domain/booking-fare";
 import type {
-  BookingCheckoutResult,
+  BookingReceipt,
   BookingCancelResult,
   BookingPaymentStatus,
-  BookingRequestPayload,
+  VeloraBookingRequest,
+  VeloraFarePreview,
+  VeloraFarePreviewRequest,
   BookingStatus,
   BookingStatusSnapshot,
   BookingStatusUpdateResult,
@@ -39,7 +43,7 @@ const bookingPaymentStatusValues: BookingPaymentStatus[] = [
   "pay_to_driver",
 ];
 
-const paymentMethodValues: PaymentMethod[] = ["online", "pay_to_driver", "cabcharge"];
+const paymentMethodValues: PaymentMethod[] = ["online", "pay_to_driver", "pay_card_to_driver", "cabcharge"];
 
 function isBookingStatus(value: unknown): value is BookingStatus {
   return bookingStatusValues.includes(value as BookingStatus);
@@ -53,65 +57,36 @@ function isPaymentMethod(value: unknown): value is PaymentMethod {
   return paymentMethodValues.includes(value as PaymentMethod);
 }
 
-function isStripeCheckoutUrl(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("https://checkout.stripe.com/");
-}
-
-function asBookingCheckoutResult(value: unknown): BookingCheckoutResult {
-  const data = value as Partial<BookingCheckoutResult> | undefined;
-
-  if (!data) {
-    throw new Error("Booking response was empty. Try again or redeploy Firebase Functions.");
-  }
-
-  if (
-    typeof data.bookingId !== "string" ||
-    !isBookingStatus(data.status) ||
-    !isBookingPaymentStatus(data.paymentStatus) ||
-    !isPaymentMethod(data.paymentMethod) ||
-    typeof data.fare !== "number" ||
-    data.currency !== "AUD" ||
-    typeof data.routeDistanceKm !== "number"
-  ) {
-    throw new Error("Booking response was incomplete. Try again or redeploy Firebase Functions.");
-  }
-
-  if (data.paymentMethod === "online" && !isStripeCheckoutUrl(data.checkoutUrl)) {
-    throw new Error(
-      "Payment checkout URL was not returned. Rebuild and redeploy the Firebase Functions so createBookingCheckout returns checkoutUrl.",
-    );
-  }
-
-  return {
-    bookingId: data.bookingId,
-    displayId: typeof data.displayId === "string" ? data.displayId : undefined,
-    checkoutUrl: isStripeCheckoutUrl(data.checkoutUrl) ? data.checkoutUrl : undefined,
-    cancelToken: typeof data.cancelToken === "string" ? data.cancelToken : undefined,
-    status: data.status,
-    paymentStatus: data.paymentStatus,
-    paymentMethod: data.paymentMethod,
-    fare: data.fare,
-    currency: data.currency,
-    routeDistanceKm: data.routeDistanceKm,
-    routeDurationText:
-      typeof data.routeDurationText === "string" ? data.routeDurationText : null,
-    fareBreakdown:
-      data.fareBreakdown && typeof data.fareBreakdown === "object"
-        ? data.fareBreakdown
-        : undefined,
-  };
-}
-
-export async function createBookingCheckout(
-  payload: BookingRequestPayload,
-): Promise<BookingCheckoutResult> {
-  const createCheckout = httpsCallable<BookingRequestPayload, BookingCheckoutResult>(
-    getClientFunctions(),
-    "createBookingCheckout",
+export async function getVeloraFarePreview(payload: VeloraFarePreviewRequest): Promise<VeloraFarePreview> {
+  const preview = httpsCallable<VeloraFarePreviewRequest, VeloraFarePreview>(
+    getSharedFunctions(), "previewVeloraFare", { timeout: 20_000 },
   );
-  const result = await createCheckout(payload);
+  const { data } = await preview(payload);
+  if (!isBookingFareCents(data?.fareCents) || !Number.isFinite(data.routeDistanceKm) || !data.fareBreakdown) {
+    throw new Error("We could not verify the fare estimate.");
+  }
+  return data;
+}
 
-  return asBookingCheckoutResult(result.data);
+export async function submitVeloraBooking(payload: VeloraBookingRequest): Promise<BookingReceipt> {
+  const submit = httpsCallable<VeloraBookingRequest, unknown>(getSharedFunctions(), "submitVeloraBooking");
+  const { data } = await submit(payload);
+  const receipt = data as Partial<BookingReceipt> | null;
+  if (!receipt || typeof receipt.bookingId !== "string" || typeof receipt.displayId !== "string" ||
+    typeof receipt.cancelToken !== "string" || !isBookingStatus(receipt.status) ||
+    !isBookingPaymentStatus(receipt.paymentStatus) || !isPaymentMethod(receipt.paymentMethod)) {
+    throw new Error("We could not verify the booking response. Try sending the request again.");
+  }
+  return {
+    backend: "shared",
+    bookingId: receipt.bookingId,
+    displayId: receipt.displayId,
+    cancelToken: receipt.cancelToken,
+    ...(isBookingFareCents(receipt.fareCents) ? { fareCents: receipt.fareCents } : {}),
+    status: receipt.status,
+    paymentStatus: receipt.paymentStatus,
+    paymentMethod: receipt.paymentMethod,
+  };
 }
 
 export async function updateBookingStatus(
@@ -135,11 +110,12 @@ export async function updateBookingStatus(
 export async function cancelBooking(
   bookingId: string,
   cancelToken: string,
+  backend?: BookingReceipt["backend"],
 ): Promise<BookingCancelResult> {
   const cancelBookingRequest = httpsCallable<
     { bookingId: string; cancelToken: string },
     BookingCancelResult
-  >(getClientFunctions(), "cancelBooking");
+  >(backend === "shared" ? getSharedFunctions() : getClientFunctions(), "cancelBooking");
   const result = await cancelBookingRequest({ bookingId, cancelToken });
 
   return result.data;
@@ -149,8 +125,9 @@ export function subscribeToBookingStatus(
   bookingId: string,
   onStatusChange: (status: BookingStatusSnapshot) => void,
   onError?: (error: Error) => void,
+  backend?: BookingReceipt["backend"],
 ): Unsubscribe {
-  const statusRef = doc(getClientDb(), "bookingStatuses", bookingId);
+  const statusRef = doc(backend === "shared" ? getSharedDb() : getClientDb(), "bookingStatuses", bookingId);
 
   return onSnapshot(
     statusRef,

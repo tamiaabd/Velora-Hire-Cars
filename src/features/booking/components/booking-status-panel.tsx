@@ -1,6 +1,10 @@
 "use client";
 
-import { CheckCircle2, CreditCard, Phone, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
+import { formatBookingFare } from "@/features/booking/domain/booking-fare";
+
+import { CheckCircle2, MessageCircle, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
+import { trackContactConversion } from "@/lib/google-ads";
+import { ButtonLink } from "@/design-system/primitives";
 import { useState } from "react";
 import { useBookingStatus } from "@/features/booking/hooks/use-booking-status";
 import type { BookingReturnState } from "@/features/booking/hooks/use-booking-return";
@@ -23,7 +27,7 @@ import {
 
 const statusLabels: Record<BookingStatus, string> = {
   payment_pending: "Payment pending",
-  pending: "Request sent",
+  pending: "Request received",
   accepted: "Accepted",
   rejected: "Rejected",
   completed: "Completed",
@@ -33,7 +37,7 @@ const statusLabels: Record<BookingStatus, string> = {
 };
 
 const statusMessages: Record<BookingStatus, string> = {
-  payment_pending: "Complete secure Stripe Checkout before the request can move to dispatch.",
+  payment_pending: "Contact dispatch for help completing this earlier payment.",
   pending: "Your request has been sent to dispatch for confirmation.",
   accepted: "Dispatch has accepted this booking request.",
   rejected: "Dispatch could not accept this booking request.",
@@ -81,9 +85,8 @@ export function BookingStatusPanel({ returnState }: { returnState: BookingReturn
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 py-12 outline-none sm:px-6 sm:py-16">
       <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ds-color-accent)]">Booking status</p>
         <h1 className="mt-3 font-[family-name:var(--ds-font-display)] text-4xl leading-tight text-[var(--ds-color-foreground)] sm:text-5xl">
-          Follow your journey request
+          {submittedBooking.status === "pending" ? "Request received" : "Booking status"}
         </h1>
 
         {returnState.kind === "checkout-returned" && (
@@ -93,7 +96,7 @@ export function BookingStatusPanel({ returnState }: { returnState: BookingReturn
         )}
         {returnState.kind === "checkout-exited" && (
           <div role="status" className="mt-6 rounded-[var(--ds-radius-md)] border border-[var(--ds-color-warning)]/35 bg-[var(--ds-color-warning-soft)] p-4 text-sm leading-6 text-[var(--ds-color-foreground)]">
-            You exited Checkout. The booking has not been cancelled; you can continue payment or cancel the request below.
+            You exited Checkout. Contact dispatch for help with payment, or cancel the request below.
           </div>
         )}
 
@@ -105,7 +108,7 @@ export function BookingStatusPanel({ returnState }: { returnState: BookingReturn
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-[var(--ds-color-accent)]">{statusLabels[submittedBooking.status]}</p>
+                  {submittedBooking.status !== "pending" && <p className="text-sm font-semibold text-[var(--ds-color-accent)]">{statusLabels[submittedBooking.status]}</p>}
                   <h2 className="text-xl font-semibold text-[var(--ds-color-foreground)]">Reference {reference}</h2>
                 </div>
               </div>
@@ -113,29 +116,26 @@ export function BookingStatusPanel({ returnState }: { returnState: BookingReturn
                 {statusMessages[submittedBooking.status]}
               </p>
             </div>
-            <div className="shrink-0 rounded-[var(--ds-radius-md)] bg-[var(--ds-color-surface-interactive)] px-4 py-3 text-right">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ds-color-foreground-muted)]">Confirmed fare</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ds-color-foreground)]">${submittedBooking.fare.toFixed(2)} AUD</p>
-            </div>
           </div>
 
-          <dl className="mt-7 grid gap-3 border-y border-[var(--ds-color-border)] py-5 text-sm sm:grid-cols-2">
-            <div><dt className="text-[var(--ds-color-foreground-muted)]">Payment</dt><dd className="mt-1 font-semibold text-[var(--ds-color-foreground)]">{submittedBooking.paymentMethod === "cabcharge" ? "Pay with Cabcharge" : paymentLabels[submittedBooking.paymentStatus]}</dd></div>
-            <div><dt className="text-[var(--ds-color-foreground-muted)]">Route</dt><dd className="mt-1 font-semibold text-[var(--ds-color-foreground)]">{submittedBooking.routeDistanceKm.toFixed(1)} km{submittedBooking.routeDurationText ? ` · ${submittedBooking.routeDurationText}` : ""}</dd></div>
-          </dl>
+          <p className="mt-5 border-t border-[var(--ds-color-border)] pt-4 text-sm text-[var(--ds-color-foreground-muted)]">
+            {submittedBooking.paymentMethod === "cabcharge" ? "Payment preference: Cabcharge" :
+              submittedBooking.paymentMethod === "pay_card_to_driver" ? "Payment preference: Credit/debit card" :
+              submittedBooking.paymentMethod === "online" ? paymentLabels[submittedBooking.paymentStatus] : "Payment preference: Pay to driver"}
+          </p>
+          {submittedBooking.backend === "shared" && submittedBooking.fareCents !== undefined && (
+            <p className="mt-2 text-sm">
+              Fare at time of request <strong className="ms-1 tabular-nums">{formatBookingFare(submittedBooking.fareCents)}</strong>
+            </p>
+          )}
 
           {statusError && <p className="mt-4 rounded-[var(--ds-radius-md)] bg-[var(--ds-color-warning-soft)] p-3 text-sm text-[var(--ds-color-foreground)]">Live status is temporarily unavailable: {statusError}</p>}
           {cancelError && <p className="mt-4 rounded-[var(--ds-radius-md)] bg-[var(--ds-color-danger-soft)] p-3 text-sm text-[var(--ds-color-danger)]">{cancelError}</p>}
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {submittedBooking.status === "payment_pending" && submittedBooking.checkoutUrl && (
-              <Button type="button" variant="primary" onClick={() => window.location.assign(submittedBooking.checkoutUrl!)}>
-                <CreditCard className="h-4 w-4" aria-hidden="true" /> Continue secure payment
-              </Button>
-            )}
-            <Button type="button" variant="outline" onClick={() => window.location.assign(`tel:${businessInfo.phone}`)}>
-              <Phone className="h-4 w-4" aria-hidden="true" /> Call {businessInfo.phoneDisplay}
-            </Button>
+            <ButtonLink href={businessInfo.whatsappUrl} target="_blank" variant="outline" onClick={trackContactConversion}>
+              <MessageCircle className="h-4 w-4" aria-hidden="true" /> WhatsApp
+            </ButtonLink>
             {cancellable && (
               <Button type="button" variant="danger" onClick={() => setConfirmOpen(true)} loading={isCancelling}>
                 <XCircle className="h-4 w-4" aria-hidden="true" /> Cancel booking
@@ -174,7 +174,7 @@ export function BookingStatusPanel({ returnState }: { returnState: BookingReturn
             <DialogHeader>
               <DialogTitle>Cancel this booking?</DialogTitle>
               <DialogDescription>
-                This stops the active request. If an uncaptured card authorization exists, the server will request its release.
+                This stops the active booking request.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

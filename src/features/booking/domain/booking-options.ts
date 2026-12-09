@@ -3,6 +3,7 @@ import type {
   PassengerCount,
   PaymentMethod,
 } from "@/features/booking/types/booking";
+import { FLEET_VEHICLES } from "@/features/fleet/fleet-data";
 
 export const SEDAN_VEHICLE_NAME = "Sedan";
 export const PREMIUM_VEHICLE_NAME = "Premium";
@@ -131,6 +132,87 @@ export const DEFAULT_VEHICLE_NAME = SEDAN_VEHICLE_NAME;
 export const DEFAULT_PASSENGER_COUNT: PassengerCount = 1;
 export const DEFAULT_LUGGAGE_COUNT: LuggageCount = 0;
 
+export interface BookingShowcaseVehicle {
+  /** Display name — also the preference token recorded in dispatch notes. */
+  name: string;
+  /** Marketing category line, e.g. "Ultra-Luxury VIP Sedan". */
+  category: string;
+  /** Server-contract booking class the model is requested under. */
+  className: string;
+  image: string;
+}
+
+/**
+ * Maps each showcase model to the booking class it is requested under.
+ * Capacity drives the mapping: 5+ seaters book as Maxi, VIP-tier sedans and
+ * ultra-luxury models as Premium, remaining executive sedans as Sedan.
+ */
+const SHOWCASE_CLASS_BY_SLUG: Readonly<Record<string, string>> = {
+  "lexus-es-300h": SEDAN_VEHICLE_NAME,
+  "genesis-g80": SEDAN_VEHICLE_NAME,
+  "genesis-g90": PREMIUM_VEHICLE_NAME,
+  "hyundai-palisade": MAXI_VEHICLE_NAME,
+  "kia-carnival": MAXI_VEHICLE_NAME,
+  "mercedes-benz-e-class": SEDAN_VEHICLE_NAME,
+  "mercedes-benz-s-class": PREMIUM_VEHICLE_NAME,
+  "mercedes-benz-v-class": MAXI_VEHICLE_NAME,
+  "bmw-5-series": SEDAN_VEHICLE_NAME,
+  "bmw-7-series": PREMIUM_VEHICLE_NAME,
+  "bmw-x7": MAXI_VEHICLE_NAME,
+  "mercedes-benz-gls": MAXI_VEHICLE_NAME,
+  "audi-a6": SEDAN_VEHICLE_NAME,
+  "audi-a8": PREMIUM_VEHICLE_NAME,
+  "audi-q8": MAXI_VEHICLE_NAME,
+  "range-rover-sport": MAXI_VEHICLE_NAME,
+  "range-rover-autobiography": PREMIUM_VEHICLE_NAME,
+  "porsche-panamera": PREMIUM_VEHICLE_NAME,
+  "porsche-cayenne": MAXI_VEHICLE_NAME,
+  "maserati-quattroporte": PREMIUM_VEHICLE_NAME,
+  "bentley-flying-spur": PREMIUM_VEHICLE_NAME,
+  "bentley-bentayga": PREMIUM_VEHICLE_NAME,
+  "rolls-royce-ghost": PREMIUM_VEHICLE_NAME,
+  "rolls-royce-cullinan": PREMIUM_VEHICLE_NAME,
+};
+
+/**
+ * Specific fleet models a customer can ask for. Picking one books the mapped
+ * vehicle class (server contract and fare multiplier stay intact) and records
+ * the model as a preference line in the dispatch notes.
+ */
+export const BOOKING_SHOWCASE_VEHICLES: readonly BookingShowcaseVehicle[] = FLEET_VEHICLES.map(
+  (vehicle) => ({
+    name: vehicle.name,
+    category: vehicle.category,
+    className: SHOWCASE_CLASS_BY_SLUG[vehicle.slug] ?? SEDAN_VEHICLE_NAME,
+    image: vehicle.image,
+  }),
+);
+
+/** Request-only options (wheelchair, minibus) shown after the showcase grid. */
+export const BOOKING_UTILITY_VEHICLE_OPTIONS = BOOKING_VEHICLE_OPTIONS.filter(
+  (option) => option.requiresDispatchConfirmation,
+);
+
+const SHOWCASE_BY_NAME = new Map(
+  BOOKING_SHOWCASE_VEHICLES.map((vehicle) => [vehicle.name, vehicle]),
+);
+
+export function isKnownShowcaseVehicleName(value: unknown): value is string {
+  return typeof value === "string" && SHOWCASE_BY_NAME.has(value);
+}
+
+/**
+ * A preference only survives when it names a known showcase model that books
+ * under the given class — anything else resets to a plain class request.
+ */
+export function normalizeVehiclePreference(value: unknown, vehicle: string): string | null {
+  if (!isKnownShowcaseVehicleName(value)) {
+    return null;
+  }
+
+  return SHOWCASE_BY_NAME.get(value)?.className === vehicle ? value : null;
+}
+
 const LEGACY_VEHICLE_NAMES: Readonly<Record<string, string>> = {
   Standard: SEDAN_VEHICLE_NAME,
   "Wheel chair": WHEELCHAIR_VEHICLE_NAME,
@@ -139,7 +221,7 @@ const LEGACY_VEHICLE_NAMES: Readonly<Record<string, string>> = {
 
 const VEHICLE_NAMES = new Set<string>(BOOKING_VEHICLE_OPTIONS.map((option) => option.name));
 const PAYMENT_METHODS = new Set<PaymentMethod>(
-  BOOKING_PAYMENT_OPTIONS.map((option) => option.method),
+  [...BOOKING_PAYMENT_OPTIONS.map((option) => option.method), "pay_card_to_driver"],
 );
 
 export function isKnownVehicleName(value: unknown): value is string {

@@ -26,7 +26,7 @@ function getClientApp(): FirebaseApp {
     throw new Error("Firebase is not configured. Add the NEXT_PUBLIC_FIREBASE_* values to .env.local.");
   }
 
-  return getApps().length ? getApp() : initializeApp(firebaseConfig);
+  return getApps().some((app) => app.name === "[DEFAULT]") ? getApp() : initializeApp(firebaseConfig);
 }
 
 let appCheckInitialized = false;

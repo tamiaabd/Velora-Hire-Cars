@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     | "pay_to_driver",
   hasCancelToken: true,
   hasCheckoutUrl: true,
+  sharedBooking: false,
   resetBooking: vi.fn(),
   cancelSubmittedBooking: vi.fn(async () => true),
 }));
@@ -35,6 +36,7 @@ vi.mock("@/features/booking/hooks/use-booking-status", () => ({
     submittedBooking: {
       bookingId: "booking-1",
       displayId: "NST-0001",
+      ...(mocks.sharedBooking ? { backend: "shared", fareCents: 5825 } : {}),
       ...(mocks.hasCheckoutUrl
         ? { checkoutUrl: "https://checkout.stripe.com/c/pay/test" }
         : {}),
@@ -70,7 +72,7 @@ vi.mock("@/features/company-content/components/editable-copy", () => ({
 }));
 
 vi.mock("@/features/company-content/business-info", () => ({
-  businessInfo: { phone: "+61200000000", phoneDisplay: "02 0000 0000" },
+  businessInfo: { phone: "+61200000000", phoneDisplay: "02 0000 0000", whatsappUrl: "https://wa.me/61200000000" },
 }));
 
 import { BookingStatusPanel } from "./booking-status-panel";
@@ -80,6 +82,7 @@ beforeEach(() => {
   mocks.paymentStatus = "checkout_created";
   mocks.hasCancelToken = true;
   mocks.hasCheckoutUrl = true;
+  mocks.sharedBooking = false;
   mocks.resetBooking.mockReset();
   mocks.cancelSubmittedBooking.mockReset();
   mocks.cancelSubmittedBooking.mockResolvedValue(true);
@@ -88,12 +91,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("BookingStatusPanel controls", () => {
-  it("offers checkout continuation, confirms cancellation, and resets for a new booking", async () => {
+  it("shows the server fare on a Velora request receipt", () => {
+    mocks.sharedBooking = true;
+    mocks.status = "pending";
+    mocks.paymentStatus = "pay_to_driver";
+    render(<BookingStatusPanel returnState={{ kind: "none" }} />);
+
+    expect(screen.getByText(/AUD\s58\.25/)).toBeTruthy();
+  });
+
+  it("keeps legacy cancellation and new booking available without exposing amounts or checkout", async () => {
     const user = userEvent.setup();
     render(<BookingStatusPanel returnState={{ kind: "checkout-exited", bookingId: "booking-1" }} />);
 
-    expect(screen.getByRole("button", { name: "Continue secure payment" })).toBeTruthy();
-    expect(screen.getByText(/booking has not been cancelled/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue secure payment" })).toBeNull();
+    expect(screen.getByText(/contact dispatch for help with payment/i)).toBeTruthy();
+    expect(screen.queryByText(/58.25|confirmed fare/i)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "New booking" }));
     expect(mocks.resetBooking).toHaveBeenCalledTimes(1);
@@ -119,6 +132,6 @@ describe("BookingStatusPanel controls", () => {
     render(<BookingStatusPanel returnState={{ kind: "none" }} />);
 
     expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue secure payment" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue secure payment" })).toBeNull();
   });
 });

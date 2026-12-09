@@ -15,7 +15,7 @@ interface HomepageHeroProps {
 const trustPoints = [
   { icon: ShieldCheck, label: "Licensed Booking Service Provider" },
   { icon: Plane, label: "Sydney metro & airport trips" },
-  { icon: Clock, label: "Fare estimate before submission" },
+  { icon: Clock, label: "Review before sending" },
 ];
 
 /**

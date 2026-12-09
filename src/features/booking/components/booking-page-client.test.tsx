@@ -16,9 +16,6 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/features/booking/components/fare-config-sync", () => ({
-  FareConfigSync: () => null,
-}));
 vi.mock("@/features/booking/components/booking-composer", () => ({
   BookingComposer: () => <div data-testid="booking-composer" />,
 }));
@@ -30,9 +27,6 @@ vi.mock("@/features/booking/hooks/use-booking-preset", () => ({
 }));
 vi.mock("@/features/booking/hooks/use-booking-return", () => ({
   useBookingReturn: () => ({ kind: "recovery-unavailable", bookingId: "returned-booking" }),
-}));
-vi.mock("@/features/booking/hooks/use-route-metrics", () => ({
-  useRouteMetrics: () => ({ isCalculating: false, routeError: null }),
 }));
 vi.mock("@/features/booking/store/booking-store", () => ({
   useBookingStore: (selector: (state: { submittedBooking: typeof mocks.submittedBooking }) => unknown) =>

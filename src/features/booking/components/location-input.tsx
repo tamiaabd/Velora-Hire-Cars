@@ -11,6 +11,7 @@ import {
 } from "@/features/booking/lib/google-maps";
 import {
   AUSTRALIAN_PLACE_PRESETS,
+  isSpecificGeocode,
   resolveLocationFromText,
 } from "@/features/booking/lib/locations";
 import type { Location, LocationKind } from "@/features/booking/types/booking";
@@ -129,6 +130,8 @@ export function LocationInput({
 
   function handleBlur() {
     const address = inputRef.current?.value ?? "";
+    if (location?.address === address && location.source !== "manual") return;
+
     const fallbackLocation = resolveLocationFromText(address, kind);
 
     onLocationChange(fallbackLocation);
@@ -158,14 +161,14 @@ export function LocationInput({
         componentRestrictions: { country: "AU" },
       });
 
-      if (resolveRequestRef.current !== requestId) {
+      if (!mountedRef.current || resolveRequestRef.current !== requestId) {
         return;
       }
 
       const result = response.results[0];
       const geometry = result?.geometry?.location;
 
-      if (!geometry) {
+      if (!geometry || !isSpecificGeocode(result)) {
         return;
       }
 
@@ -179,7 +182,7 @@ export function LocationInput({
         source: "places",
       });
     } catch {
-      if (resolveRequestRef.current === requestId) {
+      if (mountedRef.current && resolveRequestRef.current === requestId) {
         onLocationChange(resolveLocationFromText(address, kind));
       }
     }

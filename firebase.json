@@ -1,4 +1,9 @@
 {
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
   "functions": {
     "source": "functions",
     "predeploy": [
@@ -24,6 +29,13 @@
     ],
     "cleanUrls": true,
     "trailingSlash": false,
+    "redirects": [
+      {
+        "regex": "^/admin(\\.html)?/?$",
+        "destination": "https://silver-texi.web.app/admin",
+        "type": 302
+      }
+    ],
     "rewrites": [
       {
         "source": "**",

@@ -4,17 +4,14 @@ import { logger } from "firebase-functions";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { onInit } from "firebase-functions/v2/core";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
-import { randomBytes, timingSafeEqual } from "crypto";
+import { timingSafeEqual } from "crypto";
 import { Resend } from "resend";
 import Stripe from "stripe";
 import {
-  isSupportedCountry,
   parsePhoneNumberFromString,
 } from "libphonenumber-js/max";
 import {
-  addInitialOperationalEventsToBatch,
   getBookingAnalyticsSessionId,
-  reconcileAttribution,
   recordOperationalEvent,
 } from "./analytics.js";
 
@@ -28,82 +25,29 @@ export {
   reconcileAnalyticsDaily,
   retryPendingAnalyticsAttribution,
 } from "./analytics.js";
-
-const googleMapsServerApiKey = defineSecret("GOOGLE_MAPS_SERVER_API_KEY");
 const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
 const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 const resendApiKey = defineSecret("RESEND_API_KEY");
-const appBaseUrl = defineString("APP_BASE_URL", { default: "http://localhost:3000" });
 const resendAdminEmail = defineString("RESEND_ADMIN_EMAIL", {
   default: "book@velorachauffeurhirecars.com.au",
 });
 const resendFromEmail = defineString("RESEND_FROM_EMAIL", {
-  default: "Northern Silver Vehicle Sydney <book@velorachauffeurhirecars.com.au>",
+  default: "Velora Hire Cars <book@velorachauffeurhirecars.com.au>",
 });
 const businessEmail = defineString("BUSINESS_EMAIL", { default: "book@velorachauffeurhirecars.com.au" });
-const businessWebsite = defineString("BUSINESS_WEBSITE", { default: "example.com" });
+const businessWebsite = defineString("BUSINESS_WEBSITE", { default: "velorachauffeurhirecars.com.au" });
 const REGION = "us-central1";
 const BUSINESS_PHONE_DISPLAY = "1300 046 956";
-const VEHICLE_NAME = "Sedan";
-const WHEELCHAIR_VEHICLE_NAME = "Wheelchair accessible taxi";
 const CURRENCY = "AUD";
-const STANDARD_MINIMUM_FARE = 30;
-const AIRPORT_PICKUP_MINIMUM_FARE = 45;
-const AIRPORT_DROPOFF_MINIMUM_FARE = 40;
-const BABY_SEAT_SURCHARGE = 12;
-const MAX_LUGGAGE_COUNT = 7;
-// Pickup + up to 5 destinations per trip => at most 4 intermediate stops. Mirrors the frontend.
-const MAX_STOPS = 4;
 // Admin-controlled global fare multiplier (see settings/fare). Mirrors the frontend's fare-config.
 const FARE_CONFIG_COLLECTION = "settings";
 const FARE_CONFIG_DOCUMENT_ID = "fare";
-const DEFAULT_FARE_MULTIPLIER = 1;
 const MIN_FARE_MULTIPLIER = 0.5;
 const MAX_FARE_MULTIPLIER = 1.5;
-const DEFAULT_EVENING_PRICING_ENABLED = true;
-const DEFAULT_EVENING_SURCHARGE_PERCENT = 20;
 const MIN_EVENING_SURCHARGE_PERCENT = 0;
 const MAX_EVENING_SURCHARGE_PERCENT = 100;
-const DEFAULT_EVENING_START_TIME = "18:00";
-const DEFAULT_EVENING_END_TIME = "06:00";
-const DEFAULT_AIRPORT_PICKUP_TOLL = 6.25;
 const MIN_AIRPORT_PICKUP_TOLL = 0;
 const MAX_AIRPORT_PICKUP_TOLL = 100;
-const ACTIVE_AIRPORT_TERMINAL_IDS = new Set([
-  "t1-international",
-  "t2-domestic",
-  "t3-domestic",
-]);
-const SYDNEY_AIRPORT_CENTER = { lat: -33.9399, lng: 151.1753 };
-const SYDNEY_AIRPORT_RECOGNITION_RADIUS_KM = 2;
-const AUTHORIZATION_MAX_MS = 6 * 24 * 60 * 60 * 1000;
-// Per-vehicle multipliers applied to the route distance fare. Sedan is the reduced baseline;
-// Maxi is 40% above Sedan and 11 seater is 2x Sedan.
-const SEDAN_SERVICE_PRICE_MULTIPLIER = 0.9;
-const PREMIUM_SERVICE_PRICE_MULTIPLIER = 1.17; // 1.30 reduced 10%
-const MAXI_SERVICE_PRICE_MULTIPLIER = 1.26; // 1.4 x Sedan
-const ELEVEN_SEATER_SERVICE_PRICE_MULTIPLIER = 1.8; // 2 x Sedan
-const WHEELCHAIR_SERVICE_PRICE_MULTIPLIER = 2.34; // 2.60 reduced 10%
-const SERVICE_PRICE_MULTIPLIERS: Record<string, number> = {
-  Sedan: SEDAN_SERVICE_PRICE_MULTIPLIER,
-  Premium: PREMIUM_SERVICE_PRICE_MULTIPLIER,
-  Maxi: MAXI_SERVICE_PRICE_MULTIPLIER,
-  [WHEELCHAIR_VEHICLE_NAME]: WHEELCHAIR_SERVICE_PRICE_MULTIPLIER,
-  "11 seater": ELEVEN_SEATER_SERVICE_PRICE_MULTIPLIER,
-  // Legacy aliases kept so any in-flight clients with the old vehicle names still resolve.
-  Standard: SEDAN_SERVICE_PRICE_MULTIPLIER,
-  "Wheel chair": WHEELCHAIR_SERVICE_PRICE_MULTIPLIER,
-  "11 seeter": ELEVEN_SEATER_SERVICE_PRICE_MULTIPLIER,
-};
-const INCLUDED_PASSENGERS_BY_VEHICLE: Record<string, number> = {
-  Maxi: 4,
-  "11 seater": 8,
-  // Legacy alias kept so any in-flight clients with the old typo still resolve.
-  "11 seeter": 8,
-};
-const EXTRA_PASSENGER_FARE_RATIO = 0.1;
-const ANALYTICS_SESSION_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type BookingType = "now" | "later";
 type AirportDirection = "pickup" | "dropoff";
@@ -144,6 +88,7 @@ interface StripeCharge {
 interface StripePaymentIntent {
   id: string;
   status: string;
+  amount?: number;
   metadata?: StripeMetadata | null;
   latest_charge?: string | StripeCharge | null;
   amount_received?: number;
@@ -217,10 +162,6 @@ interface BookingRequestPayload {
   legalAccepted: boolean;
 }
 
-interface ParsedBookingRequestPayload extends BookingRequestPayload {
-  analyticsSessionId?: string;
-}
-
 interface FareConfig {
   fareMultiplier: number;
   eveningPricingEnabled: boolean;
@@ -245,27 +186,6 @@ interface FareBreakdown {
   eveningEndTime: string | null;
   pricingTimezone: typeof BUSINESS_TIME_ZONE;
   pricedForTimestamp: Timestamp;
-}
-
-interface DirectionsResponse {
-  status?: string;
-  error_message?: string;
-  routes?: Array<{
-    legs?: Array<{
-      distance?: {
-        value?: number;
-      };
-      duration?: {
-        value?: number;
-        text?: string;
-      };
-    }>;
-  }>;
-}
-
-interface RouteMetrics {
-  distanceKm: number;
-  durationText: string | null;
 }
 
 interface UpdateBookingStatusPayload {
@@ -336,43 +256,6 @@ onInit(() => {
 // Human-facing booking reference is generated in the operator's local time so the
 // DDMMYY date and the daily order counter roll over at the right local midnight.
 const BUSINESS_TIME_ZONE = "Australia/Sydney";
-
-// Builds the DDMMYY prefix in BUSINESS_TIME_ZONE. Using Intl is DST-safe and avoids
-// manual UTC-offset math (en-GB gives day/month/year, 2-digit year).
-function getDisplayDatePrefix() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: BUSINESS_TIME_ZONE,
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-  }).formatToParts(new Date());
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}${get("month")}${get("year")}`;
-}
-
-// Returns an 8-char reference: DDMMYY + a daily order counter that resets each local day.
-// The counter is read-modified-written in a transaction so concurrent bookings stay ordered.
-// Order is zero-padded to 2 digits (01..99) and naturally grows to 3 digits past 99/day.
-async function generateDisplayBookingId(): Promise<string> {
-  const datePrefix = getDisplayDatePrefix();
-  const counterRef = getDb().collection("counters").doc("dailyBookingSequence");
-
-  const seq = await getDb().runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(counterRef);
-    const sameDay = snapshot.exists && snapshot.get("dateKey") === datePrefix;
-    const next = sameDay ? ((snapshot.get("seq") as number) ?? 0) + 1 : 1;
-
-    transaction.set(counterRef, {
-      dateKey: datePrefix,
-      seq: next,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
-    return next;
-  });
-
-  return `${datePrefix}${String(seq).padStart(2, "0")}`;
-}
 
 function getStripeClient() {
   if (!stripeClient) {
@@ -497,7 +380,7 @@ function buildAdminBookingEmail(booking: BookingRecord) {
   const fields = getAdminBookingEmailFields(booking);
   const subject = `New booking request ${booking.displayId} - ${formatMoney(booking.fare, booking.currency)}`;
   const text = [
-    "New Silver taxi Sydney booking request",
+    "New Velora Hire Cars booking request",
     "",
     ...fields.map(([label, value]) => `${label}: ${value}`),
   ].join("\n");
@@ -512,7 +395,7 @@ function buildAdminBookingEmail(booking: BookingRecord) {
     .join("");
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.5;color:#0f172a">
-      <h1 style="font-size:20px;margin:0 0 16px">New Silver taxi Sydney booking request</h1>
+      <h1 style="font-size:20px;margin:0 0 16px">New Velora Hire Cars booking request</h1>
       <table style="border-collapse:collapse;width:100%;max-width:720px;border:1px solid #e5e7eb">
         <tbody>${rows}</tbody>
       </table>
@@ -594,7 +477,7 @@ function buildCustomerBookingEmail(booking: BookingRecord) {
   const text = [
     `Hi ${booking.contact.name},`,
     "",
-    "Thank you for your booking with Silver taxi Sydney.",
+    "Thank you for your booking with Velora Hire Cars.",
     "",
     ...fields.map(([label, value]) => `${label}: ${value}`),
     "",
@@ -612,7 +495,7 @@ function buildCustomerBookingEmail(booking: BookingRecord) {
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.5;color:#0f172a">
       <h1 style="font-size:20px;margin:0 0 8px">Booking confirmed</h1>
-      <p style="margin:0 0 16px">Hi ${escapeHtml(booking.contact.name)}, thank you for booking with Silver taxi Sydney.</p>
+      <p style="margin:0 0 16px">Hi ${escapeHtml(booking.contact.name)}, thank you for booking with Velora Hire Cars.</p>
       <table style="border-collapse:collapse;width:100%;max-width:720px;border:1px solid #e5e7eb">
         <tbody>${rows}</tbody>
       </table>
@@ -692,105 +575,8 @@ async function trySendCustomerBookingEmail(bookingId: string, booking: BookingRe
   }
 }
 
-function estimateFareForDistance(distanceKm: number, fixedPrice: boolean) {
-  const baseFare = 12.4;
-  const premiumKmRate = 3.35;
-  const bookingFee = fixedPrice ? 5.75 : 3.2;
-  const fixedPriceBuffer = fixedPrice ? 1.08 : 1;
-
-  return Math.round((baseFare + distanceKm * premiumKmRate + bookingFee) * fixedPriceBuffer);
-}
-
-function getServicePriceMultiplier(vehicle: string) {
-  return SERVICE_PRICE_MULTIPLIERS[vehicle] ?? SERVICE_PRICE_MULTIPLIERS[VEHICLE_NAME];
-}
-
-function getExtraPassengerSurcharge(
-  vehicle: string,
-  passengerCount: PassengerCount,
-  baseDistanceFare: number,
-) {
-  const includedPassengers = INCLUDED_PASSENGERS_BY_VEHICLE[vehicle];
-
-  if (!includedPassengers) {
-    return 0;
-  }
-
-  const extraPassengers = Math.max(0, passengerCount - includedPassengers);
-
-  return Math.round(extraPassengers * baseDistanceFare * EXTRA_PASSENGER_FARE_RATIO);
-}
-
-function normalizeFareMultiplier(value: unknown): number {
-  const numeric = typeof value === "number" ? value : Number(value);
-
-  if (!Number.isFinite(numeric)) {
-    return DEFAULT_FARE_MULTIPLIER;
-  }
-
-  return Math.min(MAX_FARE_MULTIPLIER, Math.max(MIN_FARE_MULTIPLIER, numeric));
-}
-
-function normalizeEveningSurchargePercent(value: unknown): number {
-  const numeric = typeof value === "number" ? value : Number(value);
-
-  if (!Number.isFinite(numeric)) {
-    return DEFAULT_EVENING_SURCHARGE_PERCENT;
-  }
-
-  return Math.round(
-    Math.min(
-      MAX_EVENING_SURCHARGE_PERCENT,
-      Math.max(MIN_EVENING_SURCHARGE_PERCENT, numeric),
-    ),
-  );
-}
-
-function normalizeAirportPickupToll(value: unknown): number {
-  const numeric = typeof value === "number" ? value : Number(value);
-
-  if (!Number.isFinite(numeric)) {
-    return DEFAULT_AIRPORT_PICKUP_TOLL;
-  }
-
-  return (
-    Math.round(
-      Math.min(MAX_AIRPORT_PICKUP_TOLL, Math.max(MIN_AIRPORT_PICKUP_TOLL, numeric)) * 100,
-    ) / 100
-  );
-}
-
 function isValidFareTime(value: unknown): value is string {
   return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
-
-function normalizeFareConfig(value: Record<string, unknown> | undefined): FareConfig {
-  const eveningPricingEnabled =
-    typeof value?.eveningPricingEnabled === "boolean"
-      ? value.eveningPricingEnabled
-      : DEFAULT_EVENING_PRICING_ENABLED;
-  let eveningStartTime = isValidFareTime(value?.eveningStartTime)
-    ? value.eveningStartTime
-    : DEFAULT_EVENING_START_TIME;
-  let eveningEndTime = isValidFareTime(value?.eveningEndTime)
-    ? value.eveningEndTime
-    : DEFAULT_EVENING_END_TIME;
-
-  if (eveningPricingEnabled && eveningStartTime === eveningEndTime) {
-    eveningStartTime = DEFAULT_EVENING_START_TIME;
-    eveningEndTime = DEFAULT_EVENING_END_TIME;
-  }
-
-  return {
-    fareMultiplier: normalizeFareMultiplier(value?.fareMultiplier),
-    eveningPricingEnabled,
-    eveningSurchargePercent: normalizeEveningSurchargePercent(
-      value?.eveningSurchargePercent,
-    ),
-    eveningStartTime,
-    eveningEndTime,
-    airportPickupToll: normalizeAirportPickupToll(value?.airportPickupToll),
-  };
 }
 
 function readFareConfigUpdate(data: unknown): FareConfig {
@@ -844,239 +630,6 @@ function readFareConfigUpdate(data: unknown): FareConfig {
   };
 }
 
-async function getFareConfig(): Promise<FareConfig> {
-  try {
-    const snapshot = await getDb()
-      .collection(FARE_CONFIG_COLLECTION)
-      .doc(FARE_CONFIG_DOCUMENT_ID)
-      .get();
-    return normalizeFareConfig(snapshot.exists ? snapshot.data() : undefined);
-  } catch {
-    return normalizeFareConfig(undefined);
-  }
-}
-
-function fareTimeToMinutes(value: string) {
-  const [hours, minutes] = value.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function isMinuteInFareWindow(minuteOfDay: number, startTime: string, endTime: string) {
-  const start = fareTimeToMinutes(startTime);
-  const end = fareTimeToMinutes(endTime);
-
-  return start < end
-    ? minuteOfDay >= start && minuteOfDay < end
-    : minuteOfDay >= start || minuteOfDay < end;
-}
-
-function getSydneyMinuteOfDay(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-AU", {
-    timeZone: BUSINESS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const hours = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
-  const minutes = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
-
-  return hours * 60 + minutes;
-}
-
-function getSydneyDateTimeParts(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-
-  return {
-    year: get("year"),
-    month: get("month"),
-    day: get("day"),
-    hour: get("hour"),
-    minute: get("minute"),
-  };
-}
-
-function toSydneyDateTimeLocalValue(date: Date) {
-  const parts = getSydneyDateTimeParts(date);
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-}
-
-function parseSydneyDateTimeLocal(value: string) {
-  const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/,
-  );
-
-  if (!match) {
-    return null;
-  }
-
-  const [, year, month, day, hour, minute] = match;
-  const targetWallTime = Date.UTC(
-    Number(year),
-    Number(month) - 1,
-    Number(day),
-    Number(hour),
-    Number(minute),
-  );
-  let instant = targetWallTime;
-
-  for (let iteration = 0; iteration < 3; iteration += 1) {
-    const parts = getSydneyDateTimeParts(new Date(instant));
-    const currentWallTime = Date.UTC(
-      Number(parts.year),
-      Number(parts.month) - 1,
-      Number(parts.day),
-      Number(parts.hour),
-      Number(parts.minute),
-    );
-    instant += targetWallTime - currentWallTime;
-  }
-
-  const result = new Date(instant);
-  return toSydneyDateTimeLocalValue(result) === value ? result : null;
-}
-
-function getScheduledMinuteOfDay(scheduledAt: string | null) {
-  const match = scheduledAt?.match(/T([01]\d|2[0-3]):([0-5]\d)/);
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-}
-
-function isEveningFareActive(config: FareConfig, payload: BookingRequestPayload) {
-  if (!config.eveningPricingEnabled) {
-    return false;
-  }
-
-  const minuteOfDay =
-    payload.bookingType === "later"
-      ? getScheduledMinuteOfDay(payload.scheduledAt)
-      : getSydneyMinuteOfDay();
-
-  return (
-    minuteOfDay !== null &&
-    isMinuteInFareWindow(minuteOfDay, config.eveningStartTime, config.eveningEndTime)
-  );
-}
-
-function locationDistanceKm(first: Location, second: Pick<Location, "lat" | "lng">) {
-  const earthRadiusKm = 6371;
-  const latitudeDelta = ((second.lat - first.lat) * Math.PI) / 180;
-  const longitudeDelta = ((second.lng - first.lng) * Math.PI) / 180;
-  const firstLatitude = (first.lat * Math.PI) / 180;
-  const secondLatitude = (second.lat * Math.PI) / 180;
-  const haversine =
-    Math.sin(latitudeDelta / 2) ** 2 +
-    Math.cos(firstLatitude) *
-      Math.cos(secondLatitude) *
-      Math.sin(longitudeDelta / 2) ** 2;
-
-  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
-}
-
-function isRecognizedAirportLocation(location: Location) {
-  return (
-    location.id === "sydney-airport" ||
-    location.id.startsWith("terminal-") ||
-    locationDistanceKm(location, SYDNEY_AIRPORT_CENTER) <=
-      SYDNEY_AIRPORT_RECOGNITION_RADIUS_KM
-  );
-}
-
-function deriveAirportDirection(payload: BookingRequestPayload): AirportDirection | null {
-  // Pickup wins when both endpoints are airport locations, enforcing the higher minimum.
-  if (isRecognizedAirportLocation(payload.pickup)) {
-    return "pickup";
-  }
-  if (isRecognizedAirportLocation(payload.destination)) {
-    return "dropoff";
-  }
-  return null;
-}
-
-function validateAndDeriveAirport(payload: BookingRequestPayload) {
-  if (
-    payload.airportTerminalId &&
-    !ACTIVE_AIRPORT_TERMINAL_IDS.has(payload.airportTerminalId)
-  ) {
-    throw new HttpsError("invalid-argument", "airportTerminalId is not recognized.");
-  }
-
-  const derivedDirection = deriveAirportDirection(payload);
-
-  if (payload.airportTerminalId && !derivedDirection) {
-    throw new HttpsError(
-      "invalid-argument",
-      "The selected airport terminal does not match the submitted route.",
-    );
-  }
-
-  if (payload.airportDirection && payload.airportDirection !== derivedDirection) {
-    throw new HttpsError(
-      "invalid-argument",
-      "The submitted airport direction does not match the route.",
-    );
-  }
-
-  return derivedDirection;
-}
-
-function calculateFare(
-  distanceKm: number,
-  payload: BookingRequestPayload,
-  fareConfig: FareConfig,
-  airportDirection: AirportDirection | null,
-): FareBreakdown {
-  const distanceFare = estimateFareForDistance(distanceKm, payload.fixedPrice);
-  const baseFare = Math.round(distanceFare * getServicePriceMultiplier(payload.vehicle));
-  const extraPassengerSurcharge = getExtraPassengerSurcharge(
-    payload.vehicle,
-    payload.passengerCount,
-    distanceFare,
-  );
-  const babySeatSurcharge = payload.babySeat ? BABY_SEAT_SURCHARGE : 0;
-  const adjustedFare = Math.round(
-    (baseFare + extraPassengerSurcharge + babySeatSurcharge) * fareConfig.fareMultiplier,
-  );
-  const applicableMinimumFare =
-    airportDirection === "pickup"
-      ? AIRPORT_PICKUP_MINIMUM_FARE
-      : airportDirection === "dropoff"
-        ? AIRPORT_DROPOFF_MINIMUM_FARE
-        : STANDARD_MINIMUM_FARE;
-  const fareAfterMinimum = Math.max(adjustedFare, applicableMinimumFare);
-  const eveningPricingApplied = isEveningFareActive(fareConfig, payload);
-  const eveningSurcharge = eveningPricingApplied
-    ? Math.round((fareAfterMinimum * fareConfig.eveningSurchargePercent) / 100)
-    : 0;
-  const airportPickupToll = airportDirection === "pickup" ? fareConfig.airportPickupToll : 0;
-  const finalFare = fareAfterMinimum + eveningSurcharge + airportPickupToll;
-
-  return {
-    calculatedFareCents: adjustedFare * 100,
-    applicableMinimumFareCents: applicableMinimumFare * 100,
-    minimumAdjustmentCents: Math.max(0, applicableMinimumFare - adjustedFare) * 100,
-    eveningSurchargeCents: eveningSurcharge * 100,
-    airportPickupTollCents: Math.round(airportPickupToll * 100),
-    finalFareCents: finalFare * 100,
-    airportDirection,
-    airportTerminalId: airportDirection ? payload.airportTerminalId : null,
-    eveningPricingApplied,
-    eveningSurchargePercent: eveningPricingApplied ? fareConfig.eveningSurchargePercent : 0,
-    eveningStartTime: eveningPricingApplied ? fareConfig.eveningStartTime : null,
-    eveningEndTime: eveningPricingApplied ? fareConfig.eveningEndTime : null,
-    pricingTimezone: BUSINESS_TIME_ZONE,
-    pricedForTimestamp: Timestamp.now(),
-  };
-}
-
 function asObject(value: unknown, fieldName: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new HttpsError("invalid-argument", `${fieldName} must be an object.`);
@@ -1118,73 +671,6 @@ function readNumber(value: unknown, fieldName: string, min: number, max: number)
   return value;
 }
 
-function readLocation(value: unknown, fieldName: string): Location {
-  const sourceValues: LocationSource[] = ["places", "map", "preset", "manual", "current"];
-  const input = asObject(value, fieldName);
-  const source = input.source;
-  const placeId =
-    typeof input.placeId === "string" && input.placeId.trim()
-      ? input.placeId.trim().slice(0, 180)
-      : null;
-
-  if (source !== undefined && !sourceValues.includes(source as LocationSource)) {
-    throw new HttpsError("invalid-argument", `${fieldName}.source is invalid.`);
-  }
-
-  return {
-    id: readString(input.id, `${fieldName}.id`, 120),
-    label: readString(input.label, `${fieldName}.label`, 180),
-    address: readString(input.address, `${fieldName}.address`, 320),
-    lat: readNumber(input.lat, `${fieldName}.lat`, -90, 90),
-    lng: readNumber(input.lng, `${fieldName}.lng`, -180, 180),
-    ...(placeId ? { placeId } : {}),
-    ...(source ? { source: source as LocationSource } : {}),
-  };
-}
-
-function readStops(value: unknown): Location[] {
-  if (value === undefined || value === null) {
-    return [];
-  }
-
-  if (!Array.isArray(value)) {
-    throw new HttpsError("invalid-argument", "stops must be an array.");
-  }
-
-  if (value.length > MAX_STOPS) {
-    throw new HttpsError(
-      "invalid-argument",
-      `A trip can include at most ${MAX_STOPS} additional stops.`,
-    );
-  }
-
-  return value.map((stop, index) => readLocation(stop, `stops[${index}]`));
-}
-
-function readBookingType(value: unknown): BookingType {
-  if (value === "now" || value === "later") {
-    return value;
-  }
-
-  throw new HttpsError("invalid-argument", "bookingType is invalid.");
-}
-
-function readPaymentMethod(value: unknown): PaymentMethod {
-  if (value === undefined || value === "online") {
-    return "online";
-  }
-
-  if (value === "pay_to_driver") {
-    return "pay_to_driver";
-  }
-
-  if (value === "cabcharge") {
-    return "cabcharge";
-  }
-
-  throw new HttpsError("invalid-argument", "paymentMethod is invalid.");
-}
-
 function readAdminBookingStatus(value: unknown): AdminBookingStatus {
   if (
     value === "pending" ||
@@ -1199,164 +685,6 @@ function readAdminBookingStatus(value: unknown): AdminBookingStatus {
   }
 
   throw new HttpsError("invalid-argument", "status is invalid.");
-}
-
-function readContact(value: unknown): ContactDetails {
-  const input = asObject(value, "contact");
-  const email = readString(input.email ?? "", "contact.email", 120, { required: false });
-  const countryCode = readString(input.countryCode ?? "+61", "contact.countryCode", 12);
-  const countryIso = readString(
-    input.countryIso ?? (countryCode === "+61" ? "AU" : ""),
-    "contact.countryIso",
-    2,
-    { required: false },
-  ).toUpperCase();
-
-  if (countryIso && !/^[A-Z]{2}$/.test(countryIso)) {
-    throw new HttpsError("invalid-argument", "contact.countryIso is invalid.");
-  }
-
-  if (countryIso && !isSupportedCountry(countryIso)) {
-    throw new HttpsError("invalid-argument", "contact.countryIso is unsupported.");
-  }
-
-  const phone = readString(input.phone, "contact.phone", 40);
-  const submittedPhoneE164 = readString(input.phoneE164 ?? "", "contact.phoneE164", 20, {
-    required: false,
-  });
-  const parsedPhoneE164 = submittedPhoneE164
-    ? parsePhoneNumberFromString(submittedPhoneE164)
-    : null;
-  const phoneE164 = parsedPhoneE164?.isValid() ? parsedPhoneE164.number : null;
-
-  return {
-    name: readString(input.name, "contact.name", 120),
-    ...(countryIso ? { countryIso } : {}),
-    countryCode,
-    phone,
-    ...(phoneE164 ? { phoneE164 } : {}),
-    ...(email ? { email } : {}),
-  };
-}
-
-function readPassengerCount(value: unknown): PassengerCount {
-  if (
-    value === 1 ||
-    value === 2 ||
-    value === 3 ||
-    value === 4 ||
-    value === 5 ||
-    value === 6 ||
-    value === 7 ||
-    value === 8 ||
-    value === 9 ||
-    value === 10 ||
-    value === 11
-  ) {
-    return value;
-  }
-
-  throw new HttpsError("invalid-argument", "passengerCount must be between 1 and 11.");
-}
-
-function readLuggage(value: unknown): LuggageCount {
-  if (value === undefined) {
-    return 0;
-  }
-
-  if (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= MAX_LUGGAGE_COUNT
-  ) {
-    return value as LuggageCount;
-  }
-
-  throw new HttpsError(
-    "invalid-argument",
-    `luggage must be a whole number between 0 and ${MAX_LUGGAGE_COUNT}.`,
-  );
-}
-
-function readBookingPayload(data: unknown): ParsedBookingRequestPayload {
-  const input = asObject(data, "booking");
-  const bookingType = readBookingType(input.bookingType);
-  const paymentMethod = readPaymentMethod(input.paymentMethod);
-  const airportDirection =
-    input.airportDirection === undefined || input.airportDirection === null
-      ? null
-      : input.airportDirection === "pickup" || input.airportDirection === "dropoff"
-        ? input.airportDirection
-        : (() => {
-            throw new HttpsError("invalid-argument", "airportDirection is invalid.");
-          })();
-  const airportTerminalId =
-    input.airportTerminalId === undefined || input.airportTerminalId === null
-      ? null
-      : readString(input.airportTerminalId, "airportTerminalId", 80);
-  const clientEstimatedFareCents =
-    input.clientEstimatedFareCents === undefined || input.clientEstimatedFareCents === null
-      ? null
-      : readNumber(input.clientEstimatedFareCents, "clientEstimatedFareCents", 0, 10_000_000);
-  const scheduledAt =
-    bookingType === "later" ? readString(input.scheduledAt, "scheduledAt", 80) : null;
-
-  if (scheduledAt) {
-    const scheduledTime = parseSydneyDateTimeLocal(scheduledAt)?.getTime();
-
-    if (scheduledTime === undefined) {
-      throw new HttpsError("invalid-argument", "scheduledAt must be a valid date and time.");
-    }
-
-    if (scheduledTime < Date.now() - 5 * 60 * 1000) {
-      throw new HttpsError("failed-precondition", "Pickup time must be in the future.");
-    }
-
-    if (paymentMethod === "online" && scheduledTime > Date.now() + AUTHORIZATION_MAX_MS) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Stripe authorization is only available for pickups within the next 6 days.",
-      );
-    }
-  }
-
-  if (typeof input.fixedPrice !== "boolean") {
-    throw new HttpsError("invalid-argument", "fixedPrice must be true or false.");
-  }
-
-  if (input.legalAccepted !== true) {
-    throw new HttpsError("failed-precondition", "Legal terms must be accepted before booking.");
-  }
-
-  return {
-    pickup: readLocation(input.pickup, "pickup"),
-    destination: readLocation(input.destination, "destination"),
-    stops: readStops(input.stops),
-    bookingType,
-    scheduledAt,
-    fixedPrice: input.fixedPrice,
-    paymentMethod,
-    vehicle: readString(input.vehicle ?? VEHICLE_NAME, "vehicle", 80),
-    passengerCount: readPassengerCount(input.passengerCount ?? 1),
-    luggage: readLuggage(input.luggage),
-    bookFullVehicle: input.bookFullVehicle === true,
-    babySeat: input.babySeat === true,
-    airportDirection,
-    airportTerminalId,
-    clientEstimatedFareCents,
-    contact: readContact(input.contact),
-    notes: readString(input.notes ?? "", "notes", 320, { required: false }),
-    legalAccepted: true,
-    analyticsSessionId: (() => {
-      if (input.analyticsSessionId === undefined) return undefined;
-      const value = readString(input.analyticsSessionId, "analyticsSessionId", 36);
-      if (!ANALYTICS_SESSION_ID_PATTERN.test(value)) {
-        throw new HttpsError("invalid-argument", "analyticsSessionId is invalid.");
-      }
-      return value;
-    })(),
-  };
 }
 
 function readUpdateBookingStatusPayload(data: unknown): UpdateBookingStatusPayload {
@@ -1377,107 +705,6 @@ function readCancelBookingPayload(data: unknown): CancelBookingPayload {
     bookingId: readString(input.bookingId, "bookingId", 120),
     cancelToken: readString(input.cancelToken, "cancelToken", 160),
   };
-}
-
-// Google returns per-leg durations but no combined total for multi-stop routes, so we sum the
-// leg seconds and format a single human-readable total (mirrors the frontend route hook).
-function formatRouteDuration(totalSeconds: number): string | null {
-  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
-    return null;
-  }
-
-  const totalMinutes = Math.round(totalSeconds / 60);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-
-  if (hours <= 0) {
-    return `${minutes} min${minutes === 1 ? "" : "s"}`;
-  }
-
-  if (minutes === 0) {
-    return `${hours} hr${hours === 1 ? "" : "s"}`;
-  }
-
-  return `${hours} hr${hours === 1 ? "" : "s"} ${minutes} min${minutes === 1 ? "" : "s"}`;
-}
-
-// Uses the Directions API (not Distance Matrix) so the route can pass through intermediate stops.
-// The server Maps key must have the Directions API enabled.
-async function fetchRouteMetrics(
-  pickup: Location,
-  stops: Location[],
-  destination: Location,
-): Promise<RouteMetrics> {
-  const apiKey = googleMapsServerApiKey.value();
-
-  if (!apiKey) {
-    throw new HttpsError("failed-precondition", "Server Maps key is not configured.");
-  }
-
-  const params = new URLSearchParams({
-    origin: `${pickup.lat},${pickup.lng}`,
-    destination: `${destination.lat},${destination.lng}`,
-    mode: "driving",
-    units: "metric",
-    key: apiKey,
-  });
-
-  if (stops.length > 0) {
-    params.set("waypoints", stops.map((stop) => `${stop.lat},${stop.lng}`).join("|"));
-  }
-
-  const response = await fetch(`https://maps.googleapis.com/maps/api/directions/json?${params}`);
-
-  if (!response.ok) {
-    logger.error("Google Directions HTTP error", { status: response.status });
-    throw new HttpsError("unavailable", "Unable to calculate route distance.");
-  }
-
-  const directions = (await response.json()) as DirectionsResponse;
-
-  if (directions.status !== "OK") {
-    logger.error("Google Directions API error", {
-      status: directions.status,
-      message: directions.error_message,
-    });
-    throw new HttpsError("failed-precondition", "Unable to calculate route distance.");
-  }
-
-  const legs = directions.routes?.[0]?.legs ?? [];
-  const expectedLegs = stops.length + 1;
-
-  if (
-    legs.length !== expectedLegs ||
-    legs.some((leg) => typeof leg.distance?.value !== "number")
-  ) {
-    throw new HttpsError("failed-precondition", "Route not found between the selected locations.");
-  }
-
-  const distanceMeters = legs.reduce((sum, leg) => sum + (leg.distance?.value ?? 0), 0);
-  const durationSeconds = legs.reduce((sum, leg) => sum + (leg.duration?.value ?? 0), 0);
-
-  if (distanceMeters <= 0) {
-    throw new HttpsError("failed-precondition", "Route not found between the selected locations.");
-  }
-
-  return {
-    distanceKm: distanceMeters / 1000,
-    durationText: formatRouteDuration(durationSeconds),
-  };
-}
-
-function getReturnUrl(bookingId: string) {
-  const baseUrl = appBaseUrl.value().replace(/\/+$/, "");
-
-  return `${baseUrl}/booking?booking_id=${encodeURIComponent(
-    bookingId,
-  )}&checkout_session_id={CHECKOUT_SESSION_ID}`;
-}
-
-function getCancelUrl(bookingId: string) {
-  const baseUrl = appBaseUrl.value().replace(/\/+$/, "");
-
-  return `${baseUrl}/booking?booking_id=${encodeURIComponent(bookingId)}&checkout_cancelled=1`;
 }
 
 function getPaymentIntentId(paymentIntent: unknown): string | null {
@@ -1501,9 +728,9 @@ function getPaymentIntentId(paymentIntent: unknown): string | null {
 }
 
 function getBookingIdFromMetadata(metadata?: StripeMetadata | null) {
-  const bookingId = metadata?.bookingId;
+  const bookingId = metadata?.veloraBookingId;
 
-  return typeof bookingId === "string" && bookingId.trim() ? bookingId.trim() : null;
+  return typeof bookingId === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(bookingId) ? bookingId : null;
 }
 
 function getCaptureDeadline(paymentIntent: StripePaymentIntent) {
@@ -1540,10 +767,6 @@ function serializeStripeError(error: unknown) {
   }
 
   return "Unknown Stripe error.";
-}
-
-function createCustomerCancelToken() {
-  return randomBytes(24).toString("hex");
 }
 
 function secureTokenMatches(expected: unknown, received: string) {
@@ -1678,7 +901,7 @@ function buildBookingConfirmedMessage(booking: BookingRecord, taxiNumber?: strin
       `📧 ${businessEmail.value()}`,
       `🌐 ${businessWebsite.value()}`,
       "",
-      "Thank you for choosing Northern Silver Vehicle Sydney. We look forward to serving you again.",
+      "Thank you for choosing Velora Hire Cars. We look forward to serving you again.",
     ].join("\n"),
     640,
   );
@@ -1691,7 +914,7 @@ function buildBookingReceivedMessage(booking: BookingRecord): string {
       "",
       `Your booking request (Id:${truncateSmsField(booking.displayId, 12)}) has been received. Your taxi details and estimated arrival time (ETA) will be sent shortly.`,
       "",
-      "Thank you for choosing Northern Silver Vehicle Sydney.",
+      "Thank you for choosing Velora Hire Cars.",
     ].join("\n"),
   );
 }
@@ -1701,7 +924,7 @@ function buildBookingCompletedMessage(booking: BookingRecord): string {
     [
       `Dear ${truncateSmsField(booking.contact.name, 60)},`,
       "",
-      "Thank you for travelling with Northern Silver Vehicle Sydney. We appreciate your business and look forward to serving you again.",
+      "Thank you for travelling with Velora Hire Cars. We appreciate your business and look forward to serving you again.",
       "",
       `Need another ride? Reply to this message or call ${BUSINESS_PHONE_DISPLAY}.`,
     ].join("\n"),
@@ -2008,21 +1231,22 @@ async function handleCheckoutSessionCompleted(session: StripeCheckoutSession) {
   }
 
   const paymentStatus = paymentStatusForIntent(paymentIntent);
-  const status: BookingStatus = paymentStatus === "captured" ? "completed" : "pending";
+  if (paymentStatus !== "authorized" && paymentStatus !== "captured") return;
   const captureDeadline = getCaptureDeadline(paymentIntent);
   const bookingRef = getDb().collection("bookings").doc(bookingId);
   const publicStatusRef = getDb().collection("bookingStatuses").doc(bookingId);
 
-  await getDb().runTransaction(async (transaction) => {
+  const authorizedBooking = await getDb().runTransaction(async (transaction) => {
     const bookingSnapshot = await transaction.get(bookingRef);
-
-    if (!bookingSnapshot.exists) {
-      logger.warn("Checkout completed for missing booking", { bookingId, sessionId: session.id });
-      return;
+    const booking = bookingSnapshot.data() as BookingRecord | undefined;
+    if (!booking || booking.paymentMethod !== "online" || booking.stripeCheckoutSessionId !== session.id) return null;
+    if (paymentIntent.amount !== booking.amountCents || paymentIntent.currency?.toUpperCase() !== CURRENCY) {
+      throw new Error("Stripe authorisation does not match the booking amount or currency.");
     }
-
-    const currentStatus = bookingSnapshot.get("status") as BookingStatus | undefined;
-    const nextStatus = currentStatus === "payment_pending" ? status : currentStatus ?? status;
+    if (booking.status !== "payment_pending") {
+      return booking.status === "pending" && booking.paymentStatus === "authorized" ? booking : null;
+    }
+    const nextStatus: BookingStatus = paymentStatus === "captured" ? "completed" : "pending";
 
     transaction.update(bookingRef, {
       status: nextStatus,
@@ -2030,10 +1254,7 @@ async function handleCheckoutSessionCompleted(session: StripeCheckoutSession) {
       paymentMethod: "online",
       stripePaymentIntentId: paymentIntent.id,
       captureDeadline,
-      authorizedAt:
-        paymentStatus === "authorized" || paymentStatus === "captured"
-          ? FieldValue.serverTimestamp()
-          : null,
+      authorizedAt: FieldValue.serverTimestamp(),
       capturedAt: paymentStatus === "captured" ? FieldValue.serverTimestamp() : null,
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -2047,9 +1268,27 @@ async function handleCheckoutSessionCompleted(session: StripeCheckoutSession) {
       },
       { merge: true },
     );
+    const phone = getBookingSmsPhone(booking);
+    if (phone) {
+      const job = buildSmsJob(phone, buildBookingReceivedMessage(booking), "booking_confirmation", null,
+        { id: bookingId, displayId: booking.displayId });
+      const smsRef = getDb().collection("smsJobs").doc(`booking-authorization-${bookingId}`);
+      transaction.create(smsRef, {
+        ...job,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    return { ...booking, status: nextStatus, paymentStatus };
   });
 
-  logger.info("Booking payment authorized", { bookingId, sessionId: session.id, paymentIntentId });
+  if (authorizedBooking) {
+    await Promise.all([
+      trySendAdminBookingEmail(bookingId, authorizedBooking),
+      trySendCustomerBookingEmail(bookingId, authorizedBooking),
+    ]);
+    logger.info("Booking payment authorized", { bookingId, sessionId: session.id, paymentIntentId });
+  }
 }
 
 async function handleCheckoutSessionExpired(session: StripeCheckoutSession) {
@@ -2066,7 +1305,8 @@ async function handleCheckoutSessionExpired(session: StripeCheckoutSession) {
   await getDb().runTransaction(async (transaction) => {
     const bookingSnapshot = await transaction.get(bookingRef);
 
-    if (!bookingSnapshot.exists || bookingSnapshot.get("status") !== "payment_pending") {
+    if (!bookingSnapshot.exists || bookingSnapshot.get("status") !== "payment_pending" ||
+      bookingSnapshot.get("stripeCheckoutSessionId") !== session.id) {
       return;
     }
 
@@ -2165,15 +1405,16 @@ async function handlePaymentFailure(
   }
 
   const failedAt = new Date(providerEvent.created * 1000);
-  const bookingSnapshot = await bookingRef.get();
-  if (bookingSnapshot.exists && bookingSnapshot.get("paymentStatus") !== "captured") {
-    const batch = getDb().batch();
-    batch.update(bookingRef, {
+  await getDb().runTransaction(async (transaction) => {
+    const bookingSnapshot = await transaction.get(bookingRef);
+    if (!bookingSnapshot.exists || bookingSnapshot.get("status") !== "payment_pending" ||
+      bookingSnapshot.get("paymentStatus") === "expired") return;
+    transaction.update(bookingRef, {
       paymentStatus: "payment_failed",
       paymentFailedAt: Timestamp.fromDate(failedAt),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    batch.set(
+    transaction.set(
       getDb().collection("bookingStatuses").doc(bookingRef.id),
       {
         paymentStatus: "payment_failed",
@@ -2182,8 +1423,7 @@ async function handlePaymentFailure(
       },
       { merge: true },
     );
-    await batch.commit();
-  }
+  });
 
   const analyticsSessionId = await getBookingAnalyticsSessionId(bookingRef.id);
   await recordOperationalEvent({
@@ -2455,216 +1695,9 @@ export const updateFareSettings = onCall(
   },
 );
 
-export const createBookingCheckout = onCall(
-  {
-    region: REGION,
-    secrets: [googleMapsServerApiKey, stripeSecretKey, resendApiKey],
-  },
-  async (request) => {
-    const payload = readBookingPayload(request.data);
-    const { analyticsSessionId, ...bookingPayload } = payload;
-    const routeMetrics = await fetchRouteMetrics(
-      payload.pickup,
-      payload.stops,
-      payload.destination,
-    );
-    const fareConfig = await getFareConfig();
-    const airportDirection = validateAndDeriveAirport(payload);
-    const fareBreakdown = calculateFare(
-      routeMetrics.distanceKm,
-      payload,
-      fareConfig,
-      airportDirection,
-    );
-    const fare = fareBreakdown.finalFareCents / 100;
-    const amountCents = fareBreakdown.finalFareCents;
-    if (
-      payload.clientEstimatedFareCents !== null &&
-      payload.clientEstimatedFareCents !== amountCents
-    ) {
-      logger.warn("Client/server fare mismatch", {
-        clientEstimatedFareCents: payload.clientEstimatedFareCents,
-        serverFareCents: amountCents,
-        airportDirection,
-      });
-    }
-    const bookingRef = getDb().collection("bookings").doc();
-    const customerCancelToken = createCustomerCancelToken();
-    const paymentStatus: BookingPaymentStatus =
-      payload.paymentMethod === "online" ? "checkout_created" : "pay_to_driver";
-    const status: BookingStatus = payload.paymentMethod === "online" ? "payment_pending" : "pending";
-    let checkoutUrl: string | undefined;
-    let stripeCheckoutSessionId: string | null = null;
-    let stripePaymentIntentId: string | null = null;
-    let paymentStartedAt: Date | undefined;
-    const passengerPreference = payload.bookFullVehicle
-      ? "Full vehicle"
-      : `${payload.passengerCount} passenger${payload.passengerCount === 1 ? "" : "s"}`;
-    const luggagePreference =
-      payload.luggage > 0
-        ? `${payload.luggage} bag${payload.luggage === 1 ? "" : "s"}`
-        : null;
-    const servicePreferences = [
-      passengerPreference,
-      luggagePreference,
-      payload.babySeat ? "Baby seat" : null,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    const fullRouteLabels = [
-      payload.pickup.label,
-      ...payload.stops.map((stop) => stop.label),
-      payload.destination.label,
-    ].join(" → ");
-    // Stripe caps product descriptions, so summarize long multi-stop routes.
-    const routeSummary =
-      fullRouteLabels.length <= 800
-        ? fullRouteLabels
-        : `${payload.pickup.label} → +${payload.stops.length} stops → ${payload.destination.label}`;
-
-    if (payload.paymentMethod === "online") {
-      const stripe = getStripeClient();
-      const session = await stripe.checkout.sessions.create({
-        mode: "payment",
-        success_url: getReturnUrl(bookingRef.id),
-        cancel_url: getCancelUrl(bookingRef.id),
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: CURRENCY.toLowerCase(),
-              unit_amount: amountCents,
-              product_data: {
-                name: `${payload.vehicle} ride`,
-                description: `${routeSummary} - ${servicePreferences}`,
-              },
-            },
-          },
-        ],
-        metadata: {
-          bookingId: bookingRef.id,
-        },
-        payment_intent_data: {
-          capture_method: "manual",
-          metadata: {
-            bookingId: bookingRef.id,
-          },
-        },
-      });
-
-      if (!session.url) {
-        throw new HttpsError("internal", "Stripe did not return a checkout URL.");
-      }
-
-      checkoutUrl = session.url;
-      stripeCheckoutSessionId = session.id;
-      stripePaymentIntentId = getPaymentIntentId(session.payment_intent);
-      paymentStartedAt =
-        typeof session.created === "number" ? new Date(session.created * 1000) : new Date();
-    }
-
-    // Generated after Stripe so a checkout failure (which throws above) never burns a number.
-    const displayId = await generateDisplayBookingId();
-    const bookingCreatedAt = new Date();
-    const bookingRecord: BookingRecord = {
-      ...bookingPayload,
-      status,
-      paymentStatus,
-      fare,
-      currency: CURRENCY,
-      routeDistanceKm: routeMetrics.distanceKm,
-      routeDurationText: routeMetrics.durationText,
-      pricingVersion: "v2",
-      airportDirection,
-      fareBreakdown,
-      displayId,
-      stripeCheckoutSessionId,
-      stripePaymentIntentId,
-      customerCancelToken,
-      amountCents,
-    };
-    const bookingSmsPhone = getBookingSmsPhone(bookingRecord);
-    const bookingSmsJob = bookingSmsPhone
-      ? buildSmsJob(
-          bookingSmsPhone,
-          buildBookingReceivedMessage(bookingRecord),
-          "booking_confirmation",
-          null,
-          { id: bookingRef.id, displayId },
-        )
-      : null;
-    const bookingSmsRef = bookingSmsJob ? getDb().collection("smsJobs").doc() : null;
-    const batch = getDb().batch();
-
-    batch.set(bookingRef, {
-      ...bookingRecord,
-      createdAt: Timestamp.fromDate(bookingCreatedAt),
-      updatedAt: Timestamp.fromDate(bookingCreatedAt),
-    });
-    batch.set(getDb().collection("bookingStatuses").doc(bookingRef.id), {
-      status,
-      paymentStatus,
-      paymentMethod: payload.paymentMethod,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    if (bookingSmsRef && bookingSmsJob) {
-      batch.set(bookingSmsRef, {
-        ...bookingSmsJob,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    } else {
-      logger.warn("Booking confirmation SMS skipped because the contact number is invalid", {
-        bookingId: bookingRef.id,
-        displayId,
-      });
-    }
-
-    const requestOperationalEventId = addInitialOperationalEventsToBatch(batch, {
-      bookingId: bookingRef.id,
-      paymentMethod: payload.paymentMethod,
-      eventAt: bookingCreatedAt,
-      paymentEventAt: paymentStartedAt ?? bookingCreatedAt,
-      analyticsSessionId,
-      amountCents,
-      currency: CURRENCY,
-    });
-
-    await batch.commit();
-    if (analyticsSessionId) {
-      await reconcileAttribution(requestOperationalEventId).catch((error) => {
-        logger.warn("Initial booking attribution remains pending", {
-          bookingId: bookingRef.id,
-          error: serializeStripeError(error),
-        });
-      });
-    }
-    await trySendAdminBookingEmail(bookingRef.id, bookingRecord);
-    await trySendCustomerBookingEmail(bookingRef.id, bookingRecord);
-
-    logger.info("Booking request created", {
-      bookingId: bookingRef.id,
-      paymentMethod: payload.paymentMethod,
-      sessionId: stripeCheckoutSessionId,
-      amountCents,
-    });
-
-    return {
-      bookingId: bookingRef.id,
-      displayId,
-      checkoutUrl,
-      status,
-      paymentStatus,
-      paymentMethod: payload.paymentMethod,
-      fare,
-      currency: CURRENCY,
-      routeDistanceKm: routeMetrics.distanceKm,
-      routeDurationText: routeMetrics.durationText,
-      fareBreakdown,
-      cancelToken: customerCancelToken,
-    };
-  },
-);
+export const createBookingCheckout = onCall({ region: REGION }, () => {
+  throw new HttpsError("failed-precondition", "Refresh the Velora booking page to send a request.");
+});
 
 export const cancelBooking = onCall(
   {
@@ -2937,7 +1970,7 @@ export const updateBookingStatus = onCall(
 export const stripeWebhook = onRequest(
   {
     region: REGION,
-    secrets: [stripeSecretKey, stripeWebhookSecret],
+    secrets: [stripeSecretKey, stripeWebhookSecret, resendApiKey],
   },
   async (request, response) => {
     if (request.method !== "POST") {
@@ -2967,6 +2000,18 @@ export const stripeWebhook = onRequest(
         error: serializeStripeError(error),
       });
       response.status(400).send("Webhook signature verification failed.");
+      return;
+    }
+
+    const eventObject = event.data.object as StripeCheckoutSession | StripePaymentIntent | StripeRefund;
+    const belongsToVelora = "metadata" in eventObject && getBookingIdFromMetadata(eventObject.metadata) !== null;
+    const refundIntentId = event.type.startsWith("refund.")
+      ? getPaymentIntentId((eventObject as StripeRefund).payment_intent)
+      : null;
+    // Stripe sends account events to every matching endpoint. A Velora refund
+    // may have no metadata, so match it by the stored PaymentIntent instead.
+    if (!belongsToVelora && !(refundIntentId && await findBookingRefByPaymentIntentId(refundIntentId))) {
+      response.json({ received: true });
       return;
     }
 

@@ -6,7 +6,10 @@ import { ArrowRight } from "lucide-react";
 import { Button, ButtonLink } from "@/design-system/primitives";
 import { useBookingStore } from "@/features/booking/store/booking-store";
 import {
+  BOOKING_VEHICLE_OPTIONS,
   DEFAULT_PASSENGER_COUNT,
+  DEFAULT_VEHICLE_NAME,
+  isVehicleAllowedForPassengerCount,
   normalizePassengerCount,
   PASSENGER_OPTIONS,
 } from "@/features/booking/domain/booking-options";
@@ -24,21 +27,6 @@ const TABS: readonly { id: TripTab; label: string }[] = [
   { id: "hourly", label: "Hourly Hire" },
 ];
 
-/** Display-only vehicle classes for the quote widget (booking keeps its own options). */
-const VEHICLE_TYPES = [
-  "Executive Sedan",
-  "Luxury VIP Sedan",
-  "Luxury SUV",
-  "People Mover",
-  "Ultra-Luxury",
-] as const;
-
-/**
- * "Instant booking" card — One Way / Return / Hourly Hire tabs.
- * One Way & Return prefill the booking store and continue into /booking
- * (same contract as the hero JourneyLauncher). Hourly Hire is an enquiry
- * that points to the contact page — no hourly product exists in the backend.
- */
 export function LuxeInstantBooking() {
   const router = useRouter();
   const [tab, setTab] = useState<TripTab>("one-way");
@@ -47,7 +35,7 @@ export function LuxeInstantBooking() {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [passengers, setPassengers] = useState<PassengerCount>(DEFAULT_PASSENGER_COUNT);
-  const [vehicleType, setVehicleType] = useState<string>(VEHICLE_TYPES[0]);
+  const [vehicleType, setVehicleType] = useState<string>(DEFAULT_VEHICLE_NAME);
   const [submitted, setSubmitted] = useState(false);
 
   const todaySydney = useMemo(
@@ -76,6 +64,9 @@ export function LuxeInstantBooking() {
       state.setScheduledAt("");
     }
     state.setPassengerCount(passengers);
+    if (isVehicleAllowedForPassengerCount(vehicleType, passengers)) {
+      state.setVehicle(vehicleType);
+    }
 
     setSubmitted(true);
     router.push("/booking");
@@ -101,14 +92,13 @@ export function LuxeInstantBooking() {
         ))}
       </div>
 
-      {tab === "hourly" ? (
+      {tab !== "one-way" ? (
         <div className={styles.bookingForm}>
           <p className={styles.bookingNote}>
-            Hourly hire is arranged directly with our team — tell us your hours, vehicle class and
-            itinerary and we will confirm a fixed quote. Current selection: {vehicleType}.
+            {tab === "hourly" ? "Tell dispatch your hours and itinerary." : "Tell dispatch your pickup and return times."}
           </p>
           <ButtonLink href="/contact-us" variant="primary" shape="pill" className={styles.bookingSubmit}>
-            Enquire about hourly hire
+            {tab === "hourly" ? "Enquire about hourly hire" : "Enquire about a return trip"}
             <ArrowRight aria-hidden="true" size={18} strokeWidth={1.8} />
           </ButtonLink>
         </div>
@@ -178,7 +168,14 @@ export function LuxeInstantBooking() {
               id="instant-passengers"
               className={`${styles.bookingInput} ${styles.bookingSelect}`}
               value={passengers}
-              onChange={(e) => setPassengers(normalizePassengerCount(Number(e.target.value)))}
+              onChange={(event) => {
+                const count = normalizePassengerCount(Number(event.target.value));
+                setPassengers(count);
+                if (!isVehicleAllowedForPassengerCount(vehicleType, count)) {
+                  const compatible = BOOKING_VEHICLE_OPTIONS.find((option) => isVehicleAllowedForPassengerCount(option.name, count));
+                  setVehicleType(compatible?.name ?? DEFAULT_VEHICLE_NAME);
+                }
+              }}
             >
               {PASSENGER_OPTIONS.map((option) => (
                 <option key={option} value={option}>
@@ -198,20 +195,13 @@ export function LuxeInstantBooking() {
               value={vehicleType}
               onChange={(e) => setVehicleType(e.target.value)}
             >
-              {VEHICLE_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
+              {BOOKING_VEHICLE_OPTIONS.map((option) => (
+                <option key={option.name} value={option.name} disabled={!isVehicleAllowedForPassengerCount(option.name, passengers)}>
+                  {option.label}
                 </option>
               ))}
             </select>
           </div>
-
-          {tab === "return" ? (
-            <p className={styles.bookingNote}>
-              Return journeys are confirmed as a second trip — our team will arrange the return leg
-              after your first booking request.
-            </p>
-          ) : null}
 
           <Button
             type="submit"
@@ -220,7 +210,7 @@ export function LuxeInstantBooking() {
             loadingLabel="Opening booking…"
             className={styles.bookingSubmit}
           >
-            Get instant quote
+            Continue booking
             <ArrowRight aria-hidden="true" size={18} strokeWidth={1.8} />
           </Button>
         </form>

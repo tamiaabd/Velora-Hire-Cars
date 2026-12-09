@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
   AirportDirection,
-  BookingCheckoutResult,
+  BookingReceipt,
   BookingPaymentStatus,
   BookingStatus,
   BookingType,
@@ -15,13 +15,6 @@ import type {
   PaymentMethod,
 } from "@/features/booking/types/booking";
 import {
-  DEFAULT_FARE_CONFIG,
-  DEFAULT_FARE_MULTIPLIER,
-  type FareConfig,
-  normalizeFareConfig,
-  normalizeFareMultiplier,
-} from "@/features/booking/lib/fare-config";
-import {
   DEFAULT_LUGGAGE_COUNT,
   DEFAULT_PASSENGER_COUNT,
   DEFAULT_VEHICLE_NAME,
@@ -31,13 +24,11 @@ import {
   MAX_DESTINATIONS_TOTAL,
   MAX_FLIGHT_NUMBER_LENGTH,
   normalizeLuggage,
+  PREMIUM_VEHICLE_NAME,
   normalizePassengerCount,
+  normalizeVehiclePreference,
   resolveVehicleSelectionForPassengerCount,
 } from "@/features/booking/domain/booking-options";
-import {
-  calculateFare,
-  type FareCalculationInput,
-} from "@/features/booking/domain/fare-pricing";
 import {
   BOOKING_PERSISTENCE_VERSION,
   BOOKING_STORAGE_KEY,
@@ -63,11 +54,8 @@ const DEFAULT_CONTACT: ContactDetails = {
 export type StopSlot = PersistedStopSlot;
 
 export interface BookingState extends BookingPersistedState {
-  fare: number;
   routeDistanceKm: number | null;
   routeDurationText: string | null;
-  fareMultiplier: number;
-  fareConfig: FareConfig;
   setPickup: (location: Location | null) => void;
   setDestination: (location: Location | null) => void;
   addDestination: () => void;
@@ -79,21 +67,17 @@ export interface BookingState extends BookingPersistedState {
   setAirportDirection: (airportDirection: AirportDirection) => void;
   setAirportTerminalId: (airportTerminalId: string | null) => void;
   setFlightNumber: (flightNumber: string) => void;
-  setFixedPrice: (fixedPrice: boolean) => void;
   setPaymentMethod: (paymentMethod: PaymentMethod) => void;
-  setVehicle: (vehicle: string) => void;
+  setVehicle: (vehicle: string, preference?: string | null) => void;
   setPassengerCount: (passengerCount: PassengerCount) => void;
   setLuggage: (luggage: LuggageCount) => void;
   setBookFullVehicle: (bookFullVehicle: boolean) => void;
   setBabySeat: (babySeat: boolean) => void;
-  setFareMultiplier: (fareMultiplier: number) => void;
-  setFareConfig: (fareConfig: FareConfig) => void;
-  refreshFare: () => void;
   setContact: (contact: Partial<ContactDetails>) => void;
   setNotes: (notes: string) => void;
   setLegalAccepted: (legalAccepted: boolean) => void;
   setRouteMetrics: (distanceKm: number | null, durationText: string | null) => void;
-  setSubmittedBooking: (submittedBooking: BookingCheckoutResult) => void;
+  setSubmittedBooking: (submittedBooking: BookingReceipt) => void;
   setSubmittedBookingSnapshot: (
     status: BookingStatus,
     paymentStatus?: BookingPaymentStatus,
@@ -120,6 +104,7 @@ export const initialBookingPersistedState: BookingPersistedState = {
   paymentMethod: "pay_to_driver",
   vehicle: DEFAULT_VEHICLE_NAME,
   vehicleToRestore: null,
+  vehiclePreference: null,
   passengerCount: DEFAULT_PASSENGER_COUNT,
   luggage: DEFAULT_LUGGAGE_COUNT,
   bookFullVehicle: false,
@@ -139,33 +124,9 @@ function getInitialRuntimeState() {
     ...initialBookingPersistedState,
     stops: [],
     contact: { ...DEFAULT_CONTACT },
-    fare: 0,
     routeDistanceKm: null,
     routeDurationText: null,
-    fareMultiplier: DEFAULT_FARE_MULTIPLIER,
-    fareConfig: DEFAULT_FARE_CONFIG,
   };
-}
-
-function calculateFareForState(
-  state: BookingState,
-  overrides: Partial<FareCalculationInput> = {},
-) {
-  return calculateFare({
-    pickup: state.pickup,
-    destination: state.destination,
-    fixedPrice: state.fixedPrice,
-    routeDistanceKm: state.routeDistanceKm,
-    vehicle: state.vehicle,
-    passengerCount: state.passengerCount,
-    luggage: state.luggage,
-    babySeat: state.babySeat,
-    fareConfig: state.fareConfig,
-    bookingType: state.bookingType,
-    scheduledAt: state.scheduledAt,
-    airportTerminalId: state.airportTerminalId,
-    ...overrides,
-  });
 }
 
 export const useBookingStore = create<BookingState>()(
@@ -173,19 +134,17 @@ export const useBookingStore = create<BookingState>()(
     (set) => ({
       ...getInitialRuntimeState(),
       setPickup: (pickup) =>
-        set((state) => ({
+        set({
           pickup,
           routeDistanceKm: null,
           routeDurationText: null,
-          fare: calculateFareForState(state, { pickup, routeDistanceKm: null }),
-        })),
+        }),
       setDestination: (destination) =>
-        set((state) => ({
+        set({
           destination,
           routeDistanceKm: null,
           routeDurationText: null,
-          fare: calculateFareForState(state, { destination, routeDistanceKm: null }),
-        })),
+        }),
       addDestination: () =>
         set((state) => {
           if (!state.destination || state.stops.length >= MAX_DESTINATIONS_TOTAL - 1) {
@@ -193,14 +152,9 @@ export const useBookingStore = create<BookingState>()(
           }
 
           return {
-            stops: [...state.stops, { key: newStopKey(), location: state.destination }],
-            destination: null,
+            stops: [...state.stops, { key: newStopKey(), location: null }],
             routeDistanceKm: null,
             routeDurationText: null,
-            fare: calculateFareForState(state, {
-              destination: null,
-              routeDistanceKm: null,
-            }),
           };
         }),
       updateStop: (key, location) =>
@@ -210,7 +164,6 @@ export const useBookingStore = create<BookingState>()(
           ),
           routeDistanceKm: null,
           routeDurationText: null,
-          fare: calculateFareForState(state, { routeDistanceKm: null }),
         })),
       removeStop: (key) =>
         set((state) => {
@@ -223,35 +176,28 @@ export const useBookingStore = create<BookingState>()(
             stops,
             routeDistanceKm: null,
             routeDurationText: null,
-            fare: calculateFareForState(state, { routeDistanceKm: null }),
           };
         }),
       setBookingType: (bookingType) =>
-        set((state) => ({
+        set({
           bookingType,
-          fare: calculateFareForState(state, { bookingType }),
-        })),
+        }),
       setScheduledAt: (scheduledAt) =>
-        set((state) => ({
+        set({
           scheduledAt,
-          fare: calculateFareForState(state, { scheduledAt }),
-        })),
+        }),
       setAirportMode: (airportMode) =>
-        set((state) => ({
+        set({
           airportMode,
           ...(airportMode ? {} : { airportTerminalId: null, flightNumber: "" }),
-          fare: calculateFareForState(state, {
-            airportTerminalId: airportMode ? state.airportTerminalId : null,
-          }),
-        })),
+        }),
       setAirportDirection: (airportDirection) =>
-        set((state) => ({
+        set({
           airportDirection,
           ...(airportDirection === "dropoff" ? { flightNumber: "" } : {}),
-          fare: calculateFareForState(state),
-        })),
+        }),
       setAirportTerminalId: (airportTerminalId) =>
-        set((state) => {
+        set(() => {
           const normalizedTerminalId = isActiveAirportTerminalId(airportTerminalId)
             ? airportTerminalId
             : null;
@@ -259,20 +205,16 @@ export const useBookingStore = create<BookingState>()(
           return {
             airportTerminalId: normalizedTerminalId,
             ...(normalizedTerminalId ? {} : { flightNumber: "" }),
-            fare: calculateFareForState(state, {
-              airportTerminalId: normalizedTerminalId,
-            }),
           };
         }),
       setFlightNumber: (flightNumber) =>
         set({ flightNumber: flightNumber.slice(0, MAX_FLIGHT_NUMBER_LENGTH) }),
-      setFixedPrice: (fixedPrice) =>
-        set((state) => ({
-          fixedPrice,
-          fare: calculateFareForState(state, { fixedPrice }),
-        })),
-      setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
-      setVehicle: (vehicle) =>
+      setPaymentMethod: (paymentMethod) => set((state) => ({
+        paymentMethod: paymentMethod === "online" || (paymentMethod === "cabcharge" && state.vehicle !== PREMIUM_VEHICLE_NAME)
+          ? "pay_to_driver"
+          : paymentMethod,
+      })),
+      setVehicle: (vehicle, preference = null) =>
         set((state) => {
           if (
             !isKnownVehicleName(vehicle) ||
@@ -283,8 +225,9 @@ export const useBookingStore = create<BookingState>()(
 
           return {
             vehicle,
+            ...(vehicle !== PREMIUM_VEHICLE_NAME && state.paymentMethod === "cabcharge" ? { paymentMethod: "pay_to_driver" as const } : {}),
+            vehiclePreference: normalizeVehiclePreference(preference, vehicle),
             vehicleToRestore: null,
-            fare: calculateFareForState(state, { vehicle }),
           };
         }),
       setPassengerCount: (nextPassengerCount) =>
@@ -299,20 +242,18 @@ export const useBookingStore = create<BookingState>()(
           return {
             passengerCount,
             vehicle: vehicleSelection.vehicle,
+            ...(vehicleSelection.vehicle !== PREMIUM_VEHICLE_NAME && state.paymentMethod === "cabcharge" ? { paymentMethod: "pay_to_driver" as const } : {}),
             vehicleToRestore: vehicleSelection.vehicleToRestore,
+            vehiclePreference:
+              vehicleSelection.vehicle === state.vehicle ? state.vehiclePreference : null,
             bookFullVehicle: false,
-            fare: calculateFareForState(state, {
-              vehicle: vehicleSelection.vehicle,
-              passengerCount,
-            }),
           };
         }),
       setLuggage: (nextLuggage) =>
-        set((state) => {
+        set(() => {
           const luggage = normalizeLuggage(nextLuggage);
           return {
             luggage,
-            fare: calculateFareForState(state, { luggage }),
           };
         }),
       setBookFullVehicle: (bookFullVehicle) =>
@@ -328,50 +269,25 @@ export const useBookingStore = create<BookingState>()(
             bookFullVehicle,
             passengerCount,
             vehicle: vehicleSelection.vehicle,
+            ...(vehicleSelection.vehicle !== PREMIUM_VEHICLE_NAME && state.paymentMethod === "cabcharge" ? { paymentMethod: "pay_to_driver" as const } : {}),
             vehicleToRestore: vehicleSelection.vehicleToRestore,
-            fare: calculateFareForState(state, {
-              vehicle: vehicleSelection.vehicle,
-              passengerCount,
-            }),
+            vehiclePreference:
+              vehicleSelection.vehicle === state.vehicle ? state.vehiclePreference : null,
           };
         }),
       setBabySeat: (babySeat) =>
-        set((state) => ({
+        set({
           babySeat,
-          fare: calculateFareForState(state, { babySeat }),
-        })),
-      setFareMultiplier: (fareMultiplier) =>
-        set((state) => {
-          const normalized = normalizeFareMultiplier(fareMultiplier);
-          const fareConfig = { ...state.fareConfig, fareMultiplier: normalized };
-
-          return {
-            fareMultiplier: normalized,
-            fareConfig,
-            fare: calculateFareForState(state, { fareConfig }),
-          };
         }),
-      setFareConfig: (fareConfig) =>
-        set((state) => {
-          const normalized = normalizeFareConfig(fareConfig as unknown as Record<string, unknown>);
-
-          return {
-            fareMultiplier: normalized.fareMultiplier,
-            fareConfig: normalized,
-            fare: calculateFareForState(state, { fareConfig: normalized }),
-          };
-        }),
-      refreshFare: () => set((state) => ({ fare: calculateFareForState(state) })),
       setContact: (contact) =>
         set((state) => ({ contact: { ...state.contact, ...contact } })),
       setNotes: (notes) => set({ notes: notes.slice(0, MAX_BOOKING_NOTES_LENGTH) }),
       setLegalAccepted: (legalAccepted) => set({ legalAccepted }),
       setRouteMetrics: (distanceKm, routeDurationText) =>
-        set((state) => ({
+        set({
           routeDistanceKm: distanceKm,
           routeDurationText,
-          fare: calculateFareForState(state, { routeDistanceKm: distanceKm }),
-        })),
+        }),
       setSubmittedBooking: (submittedBooking) => set({ submittedBooking }),
       setSubmittedBookingSnapshot: (status, paymentStatus) =>
         set((state) => ({
@@ -385,11 +301,7 @@ export const useBookingStore = create<BookingState>()(
         })),
       clearSubmittedBooking: () => set({ submittedBooking: null }),
       resetBooking: () =>
-        set((state) => ({
-          ...getInitialRuntimeState(),
-          fareMultiplier: state.fareMultiplier,
-          fareConfig: state.fareConfig,
-        })),
+        set(getInitialRuntimeState()),
     }),
     {
       name: BOOKING_STORAGE_KEY,
@@ -403,11 +315,8 @@ export const useBookingStore = create<BookingState>()(
           persistedState,
           BOOKING_PERSISTENCE_VERSION,
         ),
-        fare: 0,
         routeDistanceKm: null,
         routeDurationText: null,
-        fareMultiplier: DEFAULT_FARE_MULTIPLIER,
-        fareConfig: DEFAULT_FARE_CONFIG,
       }),
     },
   ),
@@ -420,7 +329,3 @@ export {
   ONLINE_AUTHORIZATION_MAX_MS,
 };
 export { WHEELCHAIR_VEHICLE_NAME } from "@/features/booking/domain/booking-options";
-export {
-  calculateFareBreakdown,
-  type FareCalculationInput,
-} from "@/features/booking/domain/fare-pricing";

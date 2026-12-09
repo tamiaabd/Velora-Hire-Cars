@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Location } from "@/features/booking/types/booking";
 import {
   BookingPayloadError,
-  buildBookingPayload,
+  buildVeloraBookingRequest,
   composeBookingNotes,
   type BookingPayloadSource,
 } from "./booking-payload";
@@ -29,10 +29,9 @@ function source(overrides: Partial<BookingPayloadSource> = {}): BookingPayloadSo
     stops: [],
     bookingType: "now",
     scheduledAt: "2026-08-01T12:00",
-    fixedPrice: true,
     paymentMethod: "pay_to_driver",
-    fare: 52.25,
     vehicle: "Sedan",
+    vehiclePreference: null,
     passengerCount: 1,
     luggage: 0,
     bookFullVehicle: false,
@@ -54,19 +53,21 @@ function source(overrides: Partial<BookingPayloadSource> = {}): BookingPayloadSo
   };
 }
 
+const requestId = "test-request-id";
+const buildBookingPayload = (trip: BookingPayloadSource) => buildVeloraBookingRequest(trip, requestId);
+
 describe("booking payload construction", () => {
-  it("preserves the existing standard payload contract", () => {
-    const payload = buildBookingPayload(source(), { analyticsSessionId: "session-id" });
+  it("sends an unpriced trip payload to dispatch", () => {
+    const payload = buildBookingPayload(source());
 
     expect(payload).toMatchObject({
-      analyticsSessionId: "session-id",
+      requestId,
       pickup,
       destination,
       stops: [],
       bookingType: "now",
       scheduledAt: null,
-      fixedPrice: true,
-      paymentMethod: "pay_to_driver",
+        paymentMethod: "pay_to_driver",
       vehicle: "Sedan",
       passengerCount: 1,
       luggage: 0,
@@ -74,11 +75,35 @@ describe("booking payload construction", () => {
       babySeat: false,
       airportDirection: null,
       airportTerminalId: null,
-      clientEstimatedFareCents: 5225,
       notes: "Meet near the entrance.",
       legalAccepted: true,
     });
+    expect(payload).not.toHaveProperty("clientEstimatedFareCents");
     expect(payload.contact.phoneE164).toBe("+61412345678");
+  });
+
+  it("adds the preferred vehicle line to the dispatch notes", () => {
+    const withPreference = source({
+      vehicle: "Premium",
+      vehiclePreference: "Rolls-Royce Ghost",
+    });
+    expect(buildBookingPayload(withPreference).notes).toBe(
+      "Preferred vehicle: Rolls-Royce Ghost\nMeet near the entrance.",
+    );
+
+    const withFlightAndPreference = source({
+      airportMode: true,
+      airportDirection: "pickup",
+      airportTerminalId: "t1-international",
+      flightNumber: "QF123",
+      vehicle: "Premium",
+      vehiclePreference: "Rolls-Royce Ghost",
+    });
+    expect(buildBookingPayload(withFlightAndPreference).notes).toBe(
+      "Flight: QF123\nPreferred vehicle: Rolls-Royce Ghost\nMeet near the entrance.",
+    );
+
+    expect(buildBookingPayload(source()).notes).toBe("Meet near the entrance.");
   });
 
   it("includes flight text only for an active terminal pickup", () => {
@@ -117,7 +142,7 @@ describe("booking payload construction", () => {
     }
   });
 
-  it.each(["online", "pay_to_driver", "cabcharge"] as const)(
+  it.each(["pay_card_to_driver", "pay_to_driver", "cabcharge"] as const)(
     "preserves later, multi-stop, full-vehicle, and %s payment fields",
     (paymentMethod) => {
       const stop: Location = {

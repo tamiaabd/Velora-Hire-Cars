@@ -115,8 +115,8 @@ export const defaultPrivacyPage: EditablePageContent = {
       id: "payment-policy",
       heading: "Payment policy",
       body:
-        "Fare estimates are calculated from the route, distance, vehicle/service selection, and fixed-price choice shown in the booking flow. The server recalculates distance and fare before a booking is created.\n\n" +
-        "If you choose online payment, your card may be authorized through Stripe before dispatch and is intended to be captured only when the ride is marked completed. If you choose pay to driver, the fare is paid directly to the driver or operator at the end of the trip.\n\n" +
+        "Velora uses the route, vehicle and trip requirements to calculate a fare for dispatch. Booking details are shared with the dispatch service that handles the request.\n\n" +
+        "Dispatch uses your payment preference to arrange payment. Earlier bookings made through online checkout may still have a Stripe authorization.\n\n" +
         "When a fixed fare is confirmed for the selected route, vehicle/service, passenger count, baby seat choice, and pickup time, we do not add a separate website booking charge on top of it. Additional charges may apply for tolls, airport fees, baby seat, waiting time, or changes requested after confirmation.",
     },
     {

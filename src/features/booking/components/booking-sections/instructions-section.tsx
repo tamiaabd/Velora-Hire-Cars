@@ -21,8 +21,9 @@ export function InstructionsSection({
   const airportDirection = useBookingStore((state) => state.airportDirection);
   const airportTerminalId = useBookingStore((state) => state.airportTerminalId);
   const flightNumber = useBookingStore((state) => state.flightNumber);
+  const vehiclePreference = useBookingStore((state) => state.vehiclePreference);
   const setNotes = useBookingStore((state) => state.setNotes);
-  const combinedLength = composeBookingNotes({ airportMode, airportDirection, airportTerminalId, flightNumber, notes }).length;
+  const combinedLength = composeBookingNotes({ airportMode, airportDirection, airportTerminalId, flightNumber, vehiclePreference, notes }).length;
 
   function engage() {
     onInteract("notes");
@@ -32,9 +33,8 @@ export function InstructionsSection({
   return (
     <BookingSection
       id="instructions"
-      eyebrow="06"
+      compact
       title="Driver instructions"
-      description="Add only information that helps with pickup or the journey."
       status={errorFor("notes") ? "error" : "default"}
     >
       <div id="field-driver-notes">
@@ -44,7 +44,7 @@ export function InstructionsSection({
             id="driver-notes"
             value={notes}
             maxLength={MAX_BOOKING_NOTES_LENGTH}
-            rows={5}
+            rows={2}
             invalid={Boolean(errorFor("notes"))}
             aria-describedby={errorFor("notes") ? "driver-notes-error" : "driver-notes-help"}
             onFocus={engage}

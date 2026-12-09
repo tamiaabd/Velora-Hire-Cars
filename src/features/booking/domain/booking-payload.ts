@@ -2,13 +2,13 @@ import { isActiveAirportTerminalId } from "@/features/booking/lib/airport-fare";
 import { normalizeContactPhone } from "@/features/booking/lib/phone-number";
 import type {
   AirportDirection,
-  BookingRequestPayload,
   BookingType,
   ContactDetails,
   Location,
   LuggageCount,
   PassengerCount,
   PaymentMethod,
+  VeloraBookingRequest,
 } from "@/features/booking/types/booking";
 import { MAX_BOOKING_NOTES_LENGTH } from "@/features/booking/domain/booking-options";
 
@@ -23,10 +23,9 @@ export interface BookingPayloadSource {
   stops: readonly BookingPayloadStop[];
   bookingType: BookingType;
   scheduledAt: string;
-  fixedPrice: boolean;
   paymentMethod: PaymentMethod;
-  fare: number;
   vehicle: string;
+  vehiclePreference: string | null;
   passengerCount: PassengerCount;
   luggage: LuggageCount;
   bookFullVehicle: boolean;
@@ -38,10 +37,6 @@ export interface BookingPayloadSource {
   contact: ContactDetails;
   notes: string;
   legalAccepted: boolean;
-}
-
-export interface BuildBookingPayloadOptions {
-  analyticsSessionId?: string;
 }
 
 export class BookingPayloadError extends Error {
@@ -79,12 +74,21 @@ export function getActiveFlightNumber(
 export function composeBookingNotes(
   source: Pick<
     BookingPayloadSource,
-    "airportMode" | "airportDirection" | "airportTerminalId" | "flightNumber" | "notes"
+    | "airportMode"
+    | "airportDirection"
+    | "airportTerminalId"
+    | "flightNumber"
+    | "vehiclePreference"
+    | "notes"
   >,
 ): string {
   const flightNumber = getActiveFlightNumber(source);
 
-  return [flightNumber ? `Flight: ${flightNumber}` : "", source.notes]
+  return [
+    flightNumber ? `Flight: ${flightNumber}` : "",
+    source.vehiclePreference ? `Preferred vehicle: ${source.vehiclePreference}` : "",
+    source.notes,
+  ]
     .filter(Boolean)
     .join("\n");
 }
@@ -111,10 +115,10 @@ function normalizeSubmittedContact(contact: ContactDetails): ContactDetails {
   };
 }
 
-export function buildBookingPayload(
+export function buildVeloraBookingRequest(
   source: BookingPayloadSource,
-  options: BuildBookingPayloadOptions = {},
-): BookingRequestPayload {
+  requestId: string,
+): VeloraBookingRequest {
   if (!source.pickup) {
     throw new BookingPayloadError("pickup", "A pickup location is required.");
   }
@@ -138,16 +142,13 @@ export function buildBookingPayload(
   const airportTerminalActive = hasActiveAirportTerminal(source);
 
   return {
-    ...(options.analyticsSessionId
-      ? { analyticsSessionId: options.analyticsSessionId }
-      : {}),
+    requestId,
     pickup: source.pickup,
     destination: source.destination,
     stops: source.stops.map((stop) => stop.location as Location),
     bookingType: source.bookingType,
     scheduledAt: source.bookingType === "later" ? source.scheduledAt : null,
-    fixedPrice: source.fixedPrice,
-    paymentMethod: source.paymentMethod,
+    paymentMethod: source.paymentMethod === "online" ? "pay_to_driver" : source.paymentMethod,
     vehicle: source.vehicle,
     passengerCount: source.passengerCount,
     luggage: source.luggage,
@@ -155,9 +156,6 @@ export function buildBookingPayload(
     babySeat: source.babySeat,
     airportDirection: airportTerminalActive ? source.airportDirection : null,
     airportTerminalId: airportTerminalActive ? source.airportTerminalId : null,
-    clientEstimatedFareCents: Math.round(
-      Number.isFinite(source.fare) && source.fare >= 0 ? source.fare * 100 : 0,
-    ),
     contact: normalizeSubmittedContact(source.contact),
     notes,
     legalAccepted: source.legalAccepted,

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Phone } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ButtonLink, PublicLink } from "../primitives";
 import { BrandLogo } from "../foundations";
@@ -13,14 +13,11 @@ export interface PublicHeaderProps extends React.HTMLAttributes<HTMLElement> {
   brandTagline?: string;
   homeHref?: string;
   navigation?: readonly PublicNavigationItem[];
-  phone?: string;
-  phoneLabel?: string;
-  /** Subtext rendered under the phone number (e.g. "24/7 Bookings"). */
-  phoneSubtext?: string;
+  whatsappHref?: string;
   bookingHref?: string;
   bookingLabel?: string;
   onBookingClick?: React.MouseEventHandler<HTMLAnchorElement>;
-  onPhoneClick?: React.MouseEventHandler<HTMLAnchorElement>;
+  onWhatsAppClick?: React.MouseEventHandler<HTMLAnchorElement>;
   actions?: React.ReactNode;
   compressionTargetId?: string;
 }
@@ -30,13 +27,11 @@ export function PublicHeader({
   brandTagline,
   homeHref = "/",
   navigation = [],
-  phone,
-  phoneLabel = "Call",
-  phoneSubtext,
+  whatsappHref,
   bookingHref = "/booking",
   bookingLabel = "Book now",
   onBookingClick,
-  onPhoneClick,
+  onWhatsAppClick,
   actions,
   compressionTargetId,
   className,
@@ -58,8 +53,6 @@ export function PublicHeader({
     observer.observe(target);
     return () => observer.disconnect();
   }, [compressionTargetId]);
-
-  const normalizedPhone = phone?.replace(/\s+/g, "");
 
   return (
     <>
@@ -85,7 +78,7 @@ export function PublicHeader({
             aria-label={brandTagline ? `${brandName} ${brandTagline} home` : `${brandName} home`}
             className="mr-auto min-h-[var(--ds-touch-target)] gap-2.5 no-underline"
           >
-            <BrandLogo size={36} className="shrink-0" />
+            <BrandLogo size={32.4} className="shrink-0" />
           </PublicLink>
 
           {navigation.length ? (
@@ -103,34 +96,11 @@ export function PublicHeader({
           ) : null}
 
           <div className="hidden items-center gap-2 md:flex">
-            {normalizedPhone ? (
-              phoneSubtext ? (
-                <a
-                  href={`tel:${normalizedPhone}`}
-                  onClick={onPhoneClick}
-                  aria-label={`${phoneLabel}: ${phone}`}
-                  className="flex min-h-[var(--ds-touch-target)] items-center gap-2 rounded-[var(--ds-radius-md)] px-2 text-[var(--ds-color-foreground)] transition-colors duration-[var(--ds-motion-fast)] hover:text-[var(--ds-color-accent)] focus-visible:outline-none focus-visible:shadow-[var(--ds-shadow-focus)]"
-                >
-                  <Phone aria-hidden className="h-4 w-4 text-[var(--ds-color-gold)]" />
-                  <span className="flex flex-col leading-tight">
-                    <span className="whitespace-nowrap text-sm font-semibold">{phone}</span>
-                    <span className="text-[0.625rem] font-medium uppercase tracking-[0.14em] text-[var(--ds-color-foreground-muted)]">
-                      {phoneSubtext}
-                    </span>
-                  </span>
-                </a>
-              ) : (
-                <ButtonLink
-                  href={`tel:${normalizedPhone}`}
-                  variant="ghost"
-                  size="sm"
-                  onClick={onPhoneClick}
-                  aria-label={`${phoneLabel}: ${phone}`}
-                >
-                  <Phone aria-hidden className="h-4 w-4" />
-                  <span className="hidden xl:inline">{phoneLabel}</span>
-                </ButtonLink>
-              )
+            {whatsappHref ? (
+              <ButtonLink href={whatsappHref} target="_blank" variant="ghost" size="sm" onClick={onWhatsAppClick}>
+                <MessageCircle aria-hidden className="h-4 w-4 text-[var(--ds-color-gold)]" />
+                WhatsApp
+              </ButtonLink>
             ) : null}
             <ButtonLink href={bookingHref} size="sm" onClick={onBookingClick}>
               {bookingLabel}
@@ -142,12 +112,11 @@ export function PublicHeader({
             <MobileNavigation
               brandName={brandName}
               navigation={navigation}
-              phone={phone}
-              phoneLabel={phoneLabel}
+              whatsappHref={whatsappHref}
               bookingHref={bookingHref}
               bookingLabel={bookingLabel}
               onBookingClick={onBookingClick}
-              onPhoneClick={onPhoneClick}
+              onWhatsAppClick={onWhatsAppClick}
               actions={actions}
             />
           </div>

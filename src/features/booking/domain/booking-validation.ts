@@ -19,6 +19,7 @@ import {
   MAX_DESTINATIONS_TOTAL,
   PASSENGER_OPTIONS,
 } from "@/features/booking/domain/booking-options";
+import { normalizeContactPhone } from "@/features/booking/lib/phone-number";
 import { composeBookingNotes } from "@/features/booking/domain/booking-payload";
 
 export const ONLINE_AUTHORIZATION_MAX_MS = 6 * 24 * 60 * 60 * 1000;
@@ -82,6 +83,7 @@ export interface BookingValidationState {
   passengerCount: PassengerCount;
   luggage: LuggageCount;
   vehicle: string;
+  vehiclePreference: string | null;
   contact: ContactDetails;
   notes: string;
   paymentMethod: PaymentMethod;
@@ -90,6 +92,7 @@ export interface BookingValidationState {
 
 export interface BookingValidationOptions {
   now?: number;
+  requireClientRoute?: boolean;
 }
 
 export const BOOKING_FIELD_TARGETS = {
@@ -211,6 +214,7 @@ export function getBookingIssues(
 
   const hasIncompleteStop = state.stops.some((stop) => !isUsableLocation(stop.location));
   if (
+    options.requireClientRoute !== false &&
     pickupValid &&
     destinationValid &&
     !hasIncompleteStop &&
@@ -390,6 +394,11 @@ export function getBookingIssues(
         "Enter a contact number.",
       ),
     );
+  }
+
+  if (options.requireClientRoute === false && state.contact.phone.trim() &&
+      normalizeContactPhone(state.contact).status !== "valid") {
+    issues.push(issue("contact.phone.invalid", "contact", "contactPhone", BOOKING_FIELD_TARGETS.contactPhone, "Enter a valid contact number."));
   }
 
   if (

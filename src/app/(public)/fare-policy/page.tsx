@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { EditableLegalPage } from "@/features/company-content/components/editable-legal-page";
 
 export const metadata: Metadata = {
-  title: "Fare pricing policy | Velora Hire Cars",
+  title: "Fare pricing policy",
   description:
-    "Transparent fare calculation, airport minimums, night pricing, fixed fares, estimates, and possible additional charges.",
+    "How Velora dispatch confirms fares and handles trip changes and additional charges.",
+  alternates: { canonical: "/fare-policy" },
 };
 
 export default function FarePolicyPage() {

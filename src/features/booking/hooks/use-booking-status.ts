@@ -18,8 +18,9 @@ export function useBookingStatus() {
       submittedBooking.bookingId,
       ({ status, paymentStatus }) => setSubmittedBookingSnapshot(status, paymentStatus),
       (error) => setStatusError(error.message),
+      submittedBooking.backend,
     );
-  }, [setSubmittedBookingSnapshot, submittedBooking?.bookingId]);
+  }, [setSubmittedBookingSnapshot, submittedBooking?.bookingId, submittedBooking?.backend]);
 
   const cancelSubmittedBooking = useCallback(async () => {
     const current = useBookingStore.getState().submittedBooking;
@@ -28,7 +29,7 @@ export function useBookingStatus() {
     setIsCancelling(true);
     setCancelError(null);
     try {
-      const result = await cancelBooking(current.bookingId, current.cancelToken);
+      const result = await cancelBooking(current.bookingId, current.cancelToken, current.backend);
       useBookingStore.getState().setSubmittedBookingSnapshot(result.status, result.paymentStatus);
       return true;
     } catch (error) {

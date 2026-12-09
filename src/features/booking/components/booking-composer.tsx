@@ -1,102 +1,110 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
-import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
-import { getAnalyticsSessionIdForBooking } from "@/features/analytics/client";
-import { buildBookingPayload } from "@/features/booking/domain/booking-payload";
-import {
-  getBookingIssues,
-  getBookingSectionCompletion,
-  type BookingIssue,
-} from "@/features/booking/domain/booking-validation";
-import { createBookingCheckout } from "@/features/booking/lib/booking-service";
-import { useBookingStore } from "@/features/booking/store/booking-store";
-import type { RouteMetricsState } from "@/features/booking/hooks/use-route-metrics";
+import { useCallback, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { Button, Checkbox } from "@/design-system/primitives";
 import { FormErrorSummary } from "@/design-system/patterns/form-error-summary";
-import { BookingSectionNav } from "./booking-section-nav";
+import { trackTaxiFunnelStep } from "@/features/analytics/client";
+import { buildVeloraBookingRequest } from "@/features/booking/domain/booking-payload";
+import { getBookingIssues, type BookingIssue } from "@/features/booking/domain/booking-validation";
+import { useVeloraFarePreview } from "@/features/booking/hooks/use-velora-fare-preview";
+import { submitVeloraBooking } from "@/features/booking/lib/booking-service";
+import { useBookingStore } from "@/features/booking/store/booking-store";
 import { BookingItinerary } from "./booking-itinerary";
+import { BookingFarePreview } from "./booking-fare-preview";
 import { JourneySection } from "./booking-sections/journey-section";
 import { DateTimeSection } from "./booking-sections/date-time-section";
-import { RequirementsSection } from "./booking-sections/requirements-section";
-import { VehicleFareSection } from "./booking-sections/vehicle-fare-section";
+import { VehicleSection } from "./booking-sections/vehicle-section";
 import { ContactSection } from "./booking-sections/contact-section";
 import { InstructionsSection } from "./booking-sections/instructions-section";
-import { PaymentSection } from "./booking-sections/payment-section";
-import { ConsentSection } from "./booking-sections/consent-section";
 
-function focusIssue(issue: Pick<BookingIssue, "targetId">) {
-  const target = document.getElementById(issue.targetId);
-  if (!target) return;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
-  window.setTimeout(() => target.focus({ preventScroll: true }), reduced ? 0 : 220);
+const retryKey = "velora-booking-attempt";
+
+async function getRetryId(details: string) {
+  const id = crypto.randomUUID();
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(details));
+    const fingerprint = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+    const saved = JSON.parse(sessionStorage.getItem(retryKey) ?? "null");
+    if (saved?.fingerprint === fingerprint && typeof saved.id === "string") return saved.id as string;
+    sessionStorage.setItem(retryKey, JSON.stringify({ fingerprint, id }));
+  } catch {
+    // The current form still keeps its request ID when browser storage is blocked.
+  }
+  return id;
 }
 
-export function BookingComposer({ routeState }: { routeState: RouteMetricsState }) {
-  const bookingState = useBookingStore();
-  const [touched, setTouched] = useState<Set<string>>(() => new Set());
+function focusField(id: string) {
+  window.requestAnimationFrame(() => document.getElementById(id)?.focus());
+}
+
+export function BookingComposer() {
+  const booking = useBookingStore();
+  const farePreview = useVeloraFarePreview(booking);
   const [attempted, setAttempted] = useState(false);
+  const [extrasOpen, setExtrasOpen] = useState(() =>
+    Boolean(booking.stops.length || booking.babySeat || booking.notes),
+  );
+  const [reviewing, setReviewing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState("");
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
   const submissionLock = useRef(false);
-  const issues = useMemo(
-    () =>
-      getBookingIssues(bookingState).map((issue) =>
-        issue.field === "route" && routeState.routeError
-          ? { ...issue, code: "journey.route.failed", message: routeState.routeError }
-          : issue,
-      ),
-    [bookingState, routeState.routeError],
-  );
-  const completion = useMemo(() => getBookingSectionCompletion(bookingState), [bookingState]);
-
+  const requestAttempt = useRef<{ details: string; id: string } | null>(null);
+  const issues = getBookingIssues(booking, { requireClientRoute: false });
+  const detailIssues = issues.filter((issue) => issue.field !== "legalAccepted");
   const onInteract = useCallback((field: string) => {
-    setTouched((current) => {
-      if (current.has(field)) return current;
-      const next = new Set(current);
-      next.add(field);
-      return next;
-    });
+    setTouched((current) => current.has(field) ? current : new Set(current).add(field));
   }, []);
+  const errorFor = (field: string) =>
+    (attempted || touched.has(field)) ? issues.find((issue) => issue.field === field)?.message : undefined;
 
-  const visibleIssues = attempted
-    ? issues
-    : issues.filter((issue) => touched.has(issue.field));
-
-  const errorFor = useCallback(
-    (field: string) => visibleIssues.find((issue) => issue.field === field)?.message,
-    [visibleIssues],
-  );
+  function showIssue(issue: Pick<BookingIssue, "field" | "targetId">) {
+    if (issue.field === "notes" || issue.field.startsWith("stop-")) setExtrasOpen(true);
+    focusField(issue.targetId);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitError(null);
-    setAttempted(true);
+    if (submissionLock.current || (reviewing && farePreview.status === "loading")) return;
+    setSubmitError("");
 
-    const current = useBookingStore.getState();
-    const currentIssues = getBookingIssues(current).map((issue) =>
-      issue.field === "route" && routeState.routeError
-        ? { ...issue, code: "journey.route.failed", message: routeState.routeError }
-        : issue,
-    );
-    if (currentIssues.length > 0) {
-      window.requestAnimationFrame(() => focusIssue(currentIssues[0]));
+    if (!reviewing) {
+      setAttempted(true);
+      if (detailIssues.length) {
+        showIssue(detailIssues[0]);
+        return;
+      }
+      setAttempted(false);
+      setReviewing(true);
+      trackTaxiFunnelStep("review_payment");
+      focusField("booking-review-title");
       return;
     }
 
-    if (submissionLock.current) return;
+    const current = useBookingStore.getState();
+    const currentIssues = getBookingIssues(current, { requireClientRoute: false });
+    if (currentIssues.length) {
+      if (currentIssues[0].field !== "legalAccepted") setReviewing(false);
+      setAttempted(true);
+      showIssue(currentIssues[0]);
+      return;
+    }
+
     submissionLock.current = true;
     setIsSubmitting(true);
-
     try {
-      const payload = buildBookingPayload(current, {
-        analyticsSessionId: getAnalyticsSessionIdForBooking(),
-      });
-      const result = await createBookingCheckout(payload);
-      useBookingStore.getState().setSubmittedBooking(result);
-      if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
+      const payload = buildVeloraBookingRequest(current, "");
+      const details = JSON.stringify(payload);
+      if (requestAttempt.current?.details !== details) {
+        requestAttempt.current = { details, id: await getRetryId(details) };
+      }
+      const result = await submitVeloraBooking({ ...payload, requestId: requestAttempt.current.id });
+      current.setSubmittedBooking(result);
+      try { sessionStorage.removeItem(retryKey); } catch { /* Storage is optional. */ }
+      focusField("main-content");
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Unable to send the booking request.");
+      setSubmitError(error instanceof Error ? error.message : "Please try sending the request again.");
     } finally {
       submissionLock.current = false;
       setIsSubmitting(false);
@@ -104,47 +112,59 @@ export function BookingComposer({ routeState }: { routeState: RouteMetricsState 
   }
 
   return (
-    <>
-      <BookingSectionNav completion={completion} attempted={attempted} />
-
-      {attempted && issues.length > 0 && (
-        <div className="mt-6" aria-live="assertive">
-          <FormErrorSummary
-            title={`Check ${issues.length} ${issues.length === 1 ? "detail" : "details"}`}
-            description="Your entries are preserved. Choose an item to return to that field."
-            issues={issues}
-            onIssueClick={(issue) => focusIssue(issue as BookingIssue)}
-          />
-        </div>
+    <form id="booking-form" noValidate onSubmit={handleSubmit} className="space-y-3">
+      {!reviewing && attempted && detailIssues.length > 0 && (
+        <FormErrorSummary title="Check your booking details" description="Select an item to return to that field."
+          issues={detailIssues} onIssueClick={(issue) => {
+            const match = detailIssues.find((item) => item.targetId === issue.targetId);
+            if (match) showIssue(match);
+          }} />
       )}
-
-      {submitError && (
-        <div role="alert" className="mt-6 flex gap-3 rounded-[var(--ds-radius-md)] border border-[var(--ds-color-danger)]/35 bg-[var(--ds-color-danger-soft)] p-4 text-sm text-[var(--ds-color-foreground)]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-color-danger)]" aria-hidden="true" />
-          <div><strong>We couldn’t send the request.</strong><p className="mt-1 leading-6">{submitError}</p></div>
-        </div>
-      )}
-
-      <form id="booking-form" noValidate onSubmit={handleSubmit} className="mt-6">
-        <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1.55fr)_minmax(20rem,.85fr)] xl:gap-9">
-          <div className="min-w-0 space-y-6">
-            <JourneySection
-              errorFor={errorFor}
-              isRouteCalculating={routeState.isCalculating}
-              routeError={routeState.routeError}
-              onInteract={onInteract}
-            />
-            <DateTimeSection errorFor={errorFor} onInteract={onInteract} />
-            <RequirementsSection errorFor={errorFor} onInteract={onInteract} />
-            <VehicleFareSection errorFor={errorFor} onInteract={onInteract} />
-            <ContactSection errorFor={errorFor} onInteract={onInteract} />
-            <InstructionsSection errorFor={errorFor} onInteract={onInteract} />
-            <PaymentSection errorFor={errorFor} onInteract={onInteract} />
-            <ConsentSection errorFor={errorFor} isSubmitting={isSubmitting} onInteract={onInteract} />
+      {reviewing ? (
+        <>
+          <BookingItinerary />
+          <BookingFarePreview preview={farePreview} />
+          <div className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-color-border)] bg-[var(--ds-color-surface)] p-4">
+            <label className="flex items-start gap-3 text-sm leading-6">
+              <Checkbox id="legal-accepted" checked={booking.legalAccepted}
+                onCheckedChange={(checked) => booking.setLegalAccepted(checked === true)}
+                aria-invalid={Boolean(errorFor("legalAccepted"))}
+                aria-describedby={errorFor("legalAccepted") ? "legal-accepted-error" : undefined} />
+              <span>
+                I accept the <Link className="underline" href="/privacy-policy#collection-statement">collection statement</Link>,{" "}
+                <Link className="underline" href="/privacy-policy">privacy notice</Link>,{" "}
+                <Link className="underline" href="/fare-policy">fare policy</Link>, and{" "}
+                <Link className="underline" href="/terms-and-conditions">terms and conditions</Link>.
+              </span>
+            </label>
+            {errorFor("legalAccepted") && <p id="legal-accepted-error" className="mt-2 text-sm text-[var(--ds-color-danger)]">{errorFor("legalAccepted")}</p>}
           </div>
-          <BookingItinerary ready={issues.length === 0} routeState={routeState} />
-        </div>
-      </form>
-    </>
+          {submitError && <p role="alert" className="rounded-md bg-[var(--ds-color-danger-soft)] p-3 text-sm text-[var(--ds-color-danger)]">{submitError}</p>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => {
+              setReviewing(false);
+              focusField("pickup-location");
+            }}>Edit details</Button>
+            <Button type="submit" disabled={farePreview.status === "loading"} loading={isSubmitting} loadingLabel="Sending request">Send booking request</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <JourneySection errorFor={errorFor} onInteract={onInteract} extrasOpen={extrasOpen}
+            onExtrasToggle={() => setExtrasOpen((open) => !open)}>
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <Checkbox checked={booking.babySeat} onCheckedChange={(checked) => booking.setBabySeat(checked === true)} />
+              Child seat
+            </label>
+            <InstructionsSection errorFor={errorFor} onInteract={onInteract} />
+          </JourneySection>
+          <DateTimeSection errorFor={errorFor} onInteract={onInteract} />
+          <VehicleSection errorFor={errorFor} onInteract={onInteract} showModelPreference={extrasOpen} />
+          <BookingFarePreview preview={farePreview} />
+          <ContactSection errorFor={errorFor} onInteract={onInteract} />
+          <Button type="submit" className="w-full">Review request</Button>
+        </>
+      )}
+    </form>
   );
 }

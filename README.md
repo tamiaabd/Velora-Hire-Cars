@@ -83,88 +83,44 @@ NEXT_PUBLIC_BUSINESS_EMAIL=book@example.com
 NEXT_PUBLIC_BUSINESS_DOMAIN=example.com
 ```
 
-## Stripe Setup
+## Shared dispatch
 
-Stripe is used through hosted Checkout. Customers authorize the full fare on Stripe's secure checkout page, and the admin dashboard captures the payment only when the ride is marked `completed`.
+Velora’s `/admin` opens the [shared admin](https://silver-texi.web.app/admin). Use the **Velora Hire Cars** filter in Bookings and Messages and the **Velora Hire Cars fare settings** panel. The shared Firebase project stores new bookings, fare settings and contact form enquiries.
 
-The frontend does not need a Stripe publishable key. Keep `sk_...` keys only in Cloud Functions secrets.
+The shared dashboard links to Velora’s `/admin/content`, `/admin/analytics` and `/admin/legacy`. These panels use the Velora Firebase project and require a Velora admin account. Use the legacy panel for bookings created before shared dispatch, including historical Stripe bookings.
 
-Set the Cloud Functions secrets:
+Before publishing the new site:
 
-```powershell
-firebase functions:secrets:set STRIPE_SECRET_KEY
-firebase functions:secrets:set STRIPE_WEBHOOK_SECRET
-```
+1. Release the shared project rules, the `previewVeloraFare`, `submitVeloraBooking`, `getVeloraFareSettings`, and `updateVeloraFareSettings` callables, and the shared dashboard. Existing shared booking callables include the legacy checkout guard and Velora notification templates.
+2. Copy the active Velora fare multiplier, night hours and percentage, and airport pickup toll from the legacy admin into the shared Velora fare settings. Check the shared Maps Directions configuration and verify the Velora sending domain for dispatch email.
+3. Configure the Velora Firebase Hosting build with the `NEXT_PUBLIC_SHARED_FIREBASE_*` variables in `.env.example`. Use a web app registered in `silver-texi`. Check an end-to-end request in staging, including confirmation, fare visibility in the shared admin, and cancellation.
+4. Publish the Velora site, retire the legacy create endpoint, and apply Velora Firestore rules as part of the same cutover. Keep `/admin/legacy`, the local status and cancellation functions, and the Stripe webhook available for historical bookings.
 
-Set the app base URL for Checkout return URLs. For local emulator work this can stay as `http://localhost:3000`; for production set it to your deployed Hosting domain:
+## Legacy Stripe bookings
 
-```env
-APP_BASE_URL=https://yourdomain.com
-```
+Existing Velora card bookings stay in `luxury-vehicle-booking`. Its Stripe secrets remain server-side and the webhook still handles existing authorizations, captures, and refunds.
 
-Create a Stripe webhook endpoint pointing to the deployed `stripeWebhook` function and subscribe to:
+Velora's Stripe webhook uses its own signing secret. Subscribe the Velora endpoint to the following events.
 
 - `checkout.session.completed`
 - `checkout.session.expired`
+- `checkout.session.async_payment_failed`
 - `payment_intent.succeeded`
+- `payment_intent.payment_failed`
 - `payment_intent.canceled`
+- `refund.created`
+- `refund.updated`
+- `refund.failed`
 
-## Resend Email Setup
+After rotating `STRIPE_SECRET_KEY` or `STRIPE_WEBHOOK_SECRET`, redeploy the affected Velora payment functions so they pick up the updated secret versions.
 
-Cloud Functions sends an admin notification email immediately after a booking is saved. The Resend API key stays server-side in Firebase Functions secrets.
+## Booking flow
 
-Set the Cloud Functions secret:
-
-```powershell
-firebase functions:secrets:set RESEND_API_KEY
-```
-
-Verify your sending domain in Resend before production sending. Configure the sender and admin recipient with your own addresses.
-
-Override the defaults with Cloud Functions runtime parameters if needed:
-
-```env
-RESEND_ADMIN_EMAIL=admin@example.com
-RESEND_FROM_EMAIL="Northern Silver Vehicle Sydney <book@example.com>"
-BUSINESS_EMAIL=book@example.com
-BUSINESS_WEBSITE=example.com
-```
-
-Install and build the backend when needed:
-
-```powershell
-cd functions
-npm install
-npm run build
-```
-
-Deploy Firestore rules, Functions, and Hosting:
-
-```powershell
-npm run build
-firebase deploy
-```
-
-## Admin Access
-
-1. Create an admin user in Firebase Authentication.
-2. Copy that user's UID.
-3. In Firestore, create `admins/{uid}` with any simple field, for example `{ "role": "admin" }`.
-4. Open `/admin` and sign in with that email/password.
-
-Bookings are stored in `bookings/{bookingId}` with status `payment_pending` until Stripe authorizes the card, then `pending`. Admins update status through a Cloud Function so `completed` captures payment and `rejected`/`cancelled` release uncaptured authorizations.
-
-## Booking Flow
-
-- `/` is the CMS-driven Silver Horizon public homepage; `/booking` contains the complete booking form.
-- Complete the eight grouped sections in any order. The section navigator is informative and never gates navigation.
-- Select pickup, optional intermediate destinations, and the final destination using Google Places autocomplete or the documented manual/current-location fallbacks.
-- Google Directions runs headlessly after valid locations are available. There is no customer-facing map; the route service updates distance, duration, and the client estimate.
-- Conditional airport, scheduling, baby-seat, accessible-vehicle, and payment controls preserve safe hidden draft values and clear only stale payload data.
-- Client fare values are estimates. The Firebase callable independently recalculates the route and confirmed fare using server credentials and authoritative fare settings.
-- Payment checkout calls a Firebase Cloud Function, which recalculates distance and fare server-side, creates a Stripe hosted Checkout Session, stores the booking in Firestore, and redirects the customer to Stripe.
-- Stripe returns to `/booking`; verified webhook and Firestore status updates remain the source of truth for authorization.
-- Payment is captured only when admin marks the ride `completed`.
+- `/booking` collects the journey, passenger and luggage counts, vehicle, contact details, and payment preference. Airport details and additional trip options appear when relevant.
+- The passenger reviews the details and accepts the booking terms before submitting. The request goes straight to shared dispatch. Dispatch arranges payment and confirms availability.
+- The booking form uses the shared Velora fare preview to show the route estimate before submission. The shared backend recalculates the fare on submission and includes it in the receipt, the automatic SMS and the automatic email when an email address is provided.
+- The receipt also returns the booking reference, status, and a token for eligible cancellations.
+- Historical bookings stay accessible through the local `/admin` and saved customer recovery on the original device.
 
 ## Public Design System
 

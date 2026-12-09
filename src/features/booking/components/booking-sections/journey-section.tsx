@@ -1,7 +1,7 @@
 "use client";
 
 import { LocateFixed, Plane, Plus, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { trackTaxiFormStarted } from "@/features/analytics/client";
 import { LocationInput } from "@/features/booking/components/location-input";
 import {
@@ -21,7 +21,6 @@ import { Button } from "@/design-system/primitives/button";
 import { Input } from "@/design-system/primitives/input";
 import { Switch } from "@/design-system/primitives/switch";
 import { BookingSection } from "@/design-system/patterns/booking-section";
-import { cn } from "@/lib/utils";
 import { FieldDescription, FieldLabel, InlineFieldError } from "./shared";
 
 const SYDNEY_AIRPORT_PRESET = AUSTRALIAN_PLACE_PRESETS.find(
@@ -58,16 +57,18 @@ function describeGeolocationError(error: unknown) {
 
 export interface JourneySectionProps {
   errorFor: (field: string) => string | undefined;
-  isRouteCalculating: boolean;
+  extrasOpen: boolean;
+  onExtrasToggle: () => void;
+  children: ReactNode;
   onInteract: (field: string) => void;
-  routeError: string | null;
 }
 
 export function JourneySection({
   errorFor,
-  isRouteCalculating,
+  extrasOpen,
+  onExtrasToggle,
+  children,
   onInteract,
-  routeError,
 }: JourneySectionProps) {
   const pickup = useBookingStore((state) => state.pickup);
   const destination = useBookingStore((state) => state.destination);
@@ -91,7 +92,6 @@ export function JourneySection({
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
   const canAddDestination = Boolean(destination) && stops.length + 1 < MAX_DESTINATIONS_TOTAL;
-  const finalDestinationLabel = stops.length > 0 ? `Destination ${stops.length + 1}` : "Destination";
   const manualLocation = useMemo(
     () => [pickup, ...stops.map((stop) => stop.location), destination].find((item) => item?.source === "manual"),
     [destination, pickup, stops],
@@ -211,19 +211,64 @@ export function JourneySection({
   return (
     <BookingSection
       id="journey"
-      eyebrow="01"
+      compact
       title="Journey"
-      description="Tell us where the trip begins and where you need to go."
       status={errorFor("pickup") || errorFor("destination") || errorFor("route") || errorFor("airportTerminalId") || errorFor("flightNumber") ? "error" : "default"}
     >
-      <div className="space-y-5">
+      <div className="space-y-3">
+        <div id="field-pickup">
+          <LocationInput
+            kind="pickup"
+            inputId="pickup-location"
+            label="Pickup"
+            placeholder="Enter a Sydney pickup"
+            location={pickup}
+            invalid={Boolean(errorFor("pickup"))}
+            describedBy={errorFor("pickup") ? "pickup-error" : undefined}
+            onLocationChange={(location) => {
+              manualPickupChangedRef.current = true;
+              mark("pickup");
+              replaceEndpoint("pickup", location);
+            }}
+          />
+          <InlineFieldError id="pickup-error" message={errorFor("pickup")} />
+          <Button type="button" variant="quiet" size="sm" className="mt-2" loading={isLocating} onClick={() => void handleUseCurrentLocation()}>
+            <LocateFixed className="h-4 w-4" aria-hidden="true" />
+            {isLocating ? "Finding pickup" : "Use current location"}
+          </Button>
+          {locationError && <p className="mt-2 text-sm text-[var(--ds-color-warning)]">{locationError}</p>}
+        </div>
+
+        <div id="field-destination">
+          <LocationInput
+            kind="destination"
+            inputId="destination-location"
+            label="Destination"
+            placeholder="Enter your destination"
+            location={destination}
+            invalid={Boolean(errorFor("destination"))}
+            describedBy={errorFor("destination") ? "destination-error" : undefined}
+            prominent={airportMode && airportDirection === "pickup"}
+            onLocationChange={(location) => {
+              mark("destination");
+              replaceEndpoint("dropoff", location);
+            }}
+          />
+          <InlineFieldError id="destination-error" message={errorFor("destination")} />
+        </div>
+
+        {manualLocation && (
+          <div className="rounded-[var(--ds-radius-md)] border border-[var(--ds-color-warning)]/40 bg-[var(--ds-color-warning-soft)] px-4 py-3 text-sm leading-6 text-[var(--ds-color-foreground)]">
+            <strong>Address not yet verified.</strong> Check the street, suburb and postcode before sending your request.
+          </div>
+        )}
+
         <div className="flex min-h-12 items-center justify-between gap-4 rounded-[var(--ds-radius-md)] border border-[var(--ds-color-border)] bg-[var(--ds-color-surface-interactive)] px-4 py-3">
           <div>
             <p className="flex items-center gap-2 text-sm font-semibold text-[var(--ds-color-foreground)]">
               <Plane className="h-4 w-4 text-[var(--ds-color-accent)]" aria-hidden="true" />
               Airport journey
             </p>
-            <FieldDescription>Use terminal and flight details when they apply.</FieldDescription>
           </div>
           <Switch
             aria-label="Airport journey"
@@ -321,101 +366,51 @@ export function JourneySection({
             )}
           </div>
         )}
+        <Button type="button" variant="outline" size="sm" aria-expanded={extrasOpen}
+          aria-controls="booking-trip-options" onClick={onExtrasToggle}>
+          Trip options{!extrasOpen && stops.length > 0 ? ` (${stops.length} saved ${stops.length === 1 ? "stop" : "stops"})` : ""}
+        </Button>
+        <div id="booking-trip-options" hidden={!extrasOpen}>
+          <div className="space-y-3">
+            {stops.map((slot, index) => (
+              <div key={slot.key} id={`field-stop-${slot.key}`} className="relative rounded-[var(--ds-radius-md)] border-l-2 border-[var(--ds-color-border)] pl-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="absolute right-0 top-0"
+                  onClick={() => removeStop(slot.key)}
+                  aria-label={`Remove stop ${index + 1}`}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" /> Remove
+                </Button>
+                <LocationInput
+                  kind="destination"
+                  inputId={`stop-${slot.key}`}
+                  label={`Stop ${index + 1}`}
+                  placeholder="Enter stop address"
+                  location={slot.location}
+                  invalid={Boolean(errorFor(`stop-${slot.key}`) ?? errorFor("stops"))}
+                  describedBy={errorFor(`stop-${slot.key}`) || errorFor("stops") ? `stop-${slot.key}-error` : undefined}
+                  onLocationChange={(location) => {
+                    mark(`stop-${slot.key}`);
+                    updateStop(slot.key, location);
+                  }}
+                />
+                <InlineFieldError id={`stop-${slot.key}-error`} message={errorFor(`stop-${slot.key}`) ?? errorFor("stops")} />
+              </div>
+            ))}
 
-        <div id="field-pickup">
-          <LocationInput
-            kind="pickup"
-            inputId="pickup-location"
-            label="Pickup"
-            placeholder="Enter a Sydney pickup"
-            location={pickup}
-            invalid={Boolean(errorFor("pickup"))}
-            describedBy={errorFor("pickup") ? "pickup-error" : undefined}
-            onLocationChange={(location) => {
-              manualPickupChangedRef.current = true;
-              mark("pickup");
-              replaceEndpoint("pickup", location);
-            }}
-          />
-          <InlineFieldError id="pickup-error" message={errorFor("pickup")} />
-          <Button type="button" variant="quiet" size="sm" className="mt-2" loading={isLocating} onClick={() => void handleUseCurrentLocation()}>
-            <LocateFixed className="h-4 w-4" aria-hidden="true" />
-            {isLocating ? "Finding pickup" : "Use current location"}
-          </Button>
-          {locationError && <p className="mt-2 text-sm text-[var(--ds-color-warning)]">{locationError}</p>}
-        </div>
+            {canAddDestination && (
+              <Button type="button" variant="outline" className="w-full border-dashed" onClick={() => { mark("stops"); addDestination(); }}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add a stop
+              </Button>
+            )}
 
-        {stops.map((slot, index) => (
-          <div key={slot.key} id={`field-stop-${slot.key}`} className="relative rounded-[var(--ds-radius-md)] border-l-2 border-[var(--ds-color-border)] pl-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="absolute right-0 top-0"
-              onClick={() => removeStop(slot.key)}
-              aria-label={`Remove destination ${index + 1}`}
-            >
-              <X className="h-4 w-4" aria-hidden="true" /> Remove
-            </Button>
-            <LocationInput
-              kind="destination"
-              inputId={`stop-${slot.key}`}
-              label={`Destination ${index + 1}`}
-              placeholder="Add destination"
-              location={slot.location}
-              invalid={Boolean(errorFor(`stop-${slot.key}`) ?? errorFor("stops"))}
-              describedBy={errorFor(`stop-${slot.key}`) || errorFor("stops") ? `stop-${slot.key}-error` : undefined}
-              onLocationChange={(location) => {
-                mark(`stop-${slot.key}`);
-                updateStop(slot.key, location);
-              }}
-            />
-            <InlineFieldError id={`stop-${slot.key}-error`} message={errorFor(`stop-${slot.key}`) ?? errorFor("stops")} />
+            {children}
           </div>
-        ))}
-
-        <div id="field-destination">
-          <LocationInput
-            kind="destination"
-            inputId="destination-location"
-            label={finalDestinationLabel}
-            placeholder="Enter your destination"
-            location={destination}
-            invalid={Boolean(errorFor("destination"))}
-            describedBy={errorFor("destination") ? "destination-error" : undefined}
-            prominent={airportMode && airportDirection === "pickup"}
-            onLocationChange={(location) => {
-              mark("destination");
-              replaceEndpoint("dropoff", location);
-            }}
-          />
-          <InlineFieldError id="destination-error" message={errorFor("destination")} />
         </div>
 
-        {canAddDestination && (
-          <Button type="button" variant="outline" className="w-full border-dashed" onClick={() => { mark("stops"); addDestination(); }}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Add another destination
-          </Button>
-        )}
-
-        {manualLocation && (
-          <div className="rounded-[var(--ds-radius-md)] border border-[var(--ds-color-warning)]/40 bg-[var(--ds-color-warning-soft)] px-4 py-3 text-sm leading-6 text-[var(--ds-color-foreground)]">
-            <strong>Address not yet verified.</strong> We will try to resolve manually entered addresses before calculating the route. Check the wording carefully.
-          </div>
-        )}
-
-        <div id="booking-route-status" tabIndex={-1} aria-live="polite" className={cn(
-          "rounded-[var(--ds-radius-md)] border px-4 py-3 text-sm",
-          routeError || errorFor("route")
-            ? "border-[var(--ds-color-warning)]/40 bg-[var(--ds-color-warning-soft)] text-[var(--ds-color-foreground)]"
-            : "border-[var(--ds-color-border)] bg-[var(--ds-color-surface-interactive)] text-[var(--ds-color-foreground-muted)]",
-        )}>
-          {!pickup || !destination
-            ? "Add pickup and destination to calculate a route and estimate."
-            : isRouteCalculating
-              ? "Calculating the driving route and estimate…"
-              : routeError ?? errorFor("route") ?? "Route ready. Review the estimate in Vehicle and fare."}
-        </div>
       </div>
     </BookingSection>
   );

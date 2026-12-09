@@ -1,12 +1,13 @@
 import type { MouseEventHandler, ReactNode } from "react";
-import { ArrowRight, BadgeCheck, CarFront, Clock3, ShieldCheck, Star } from "lucide-react";
+import { ArrowRight, BadgeCheck, CarFront, Clock3, MessageCircle, ShieldCheck } from "lucide-react";
 import { ButtonLink } from "@/design-system/primitives";
-import { REVIEWS_RATING } from "@/features/public-site/data/luxe-homepage-data";
+import { businessInfo } from "@/features/company-content/business-info";
 import base from "@/features/public-site/components/public-homepage.module.css";
 import styles from "@/features/public-site/components/luxe-homepage.module.css";
 
 interface LuxeHeroProps {
   onBookClick?: MouseEventHandler<HTMLAnchorElement>;
+  onWhatsAppClick?: MouseEventHandler<HTMLAnchorElement>;
   /** Quick-quote launcher rendered under the hero copy. */
   children?: ReactNode;
 }
@@ -24,7 +25,7 @@ const heroBadges = [
  * The hero image is the LCP element (fetchPriority high, eager).
  * Rating chip shows placeholder review data — see luxe-homepage-data.ts.
  */
-export function LuxeHero({ onBookClick, children }: LuxeHeroProps) {
+export function LuxeHero({ onBookClick, onWhatsAppClick, children }: LuxeHeroProps) {
   return (
     <section className={base.hero} aria-labelledby="homepage-title">
       <picture>
@@ -58,9 +59,12 @@ export function LuxeHero({ onBookClick, children }: LuxeHeroProps) {
               Book now
               <ArrowRight aria-hidden="true" size={18} strokeWidth={1.8} />
             </ButtonLink>
-            <ButtonLink href="#instant-booking" shape="pill" size="lg" variant="ghost">
-              Get instant quote
-            </ButtonLink>
+            {businessInfo.whatsappUrl && (
+              <ButtonLink href={businessInfo.whatsappUrl} target="_blank" onClick={onWhatsAppClick} shape="pill" size="lg" variant="ghost">
+                <MessageCircle aria-hidden="true" size={18} strokeWidth={1.8} />
+                WhatsApp
+              </ButtonLink>
+            )}
           </div>
 
           <ul className={styles.heroBadges} aria-label="Why book with Velora">
@@ -71,16 +75,6 @@ export function LuxeHero({ onBookClick, children }: LuxeHeroProps) {
               </li>
             ))}
           </ul>
-
-          <p className={styles.ratingChip}>
-            <strong>{REVIEWS_RATING.score}/</strong>
-            <span className={styles.ratingChipStars} aria-hidden="true">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Star key={i} size={14} fill="currentColor" strokeWidth={0} />
-              ))}
-            </span>
-            <span>{REVIEWS_RATING.countLabel} Google reviews</span>
-          </p>
         </div>
 
         {children}

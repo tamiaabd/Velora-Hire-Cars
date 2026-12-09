@@ -10,8 +10,8 @@ import {
   deriveAirportDirection,
   isRecognizedSydneyAirportLocation,
 } from "./airport-fare";
+import { calculateFareBreakdown } from "../domain/fare-pricing";
 import {
-  calculateFareBreakdown,
   isOnlinePaymentAvailable,
   ONLINE_AUTHORIZATION_MAX_MS,
 } from "../store/booking-store";
@@ -141,7 +141,8 @@ describe("policy and payment transparency safeguards", () => {
     const fareTerms = content.pages.terms.sections.find(
       (section) => section.id === "fares-payment",
     );
-    expect(fareTerms?.body).toContain("$45");
+    expect(fareTerms?.body).toContain("Dispatch calculates the fare");
+    expect(fareTerms?.body).not.toMatch(/\$\d/);
     expect(content.pages.fare.sections.length).toBeGreaterThan(0);
     expect(content.pages.payment.sections.length).toBeGreaterThan(0);
     expect(content.pages.cookies.sections.length).toBeGreaterThan(0);

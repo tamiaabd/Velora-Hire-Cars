@@ -18,7 +18,6 @@ const publicNavigation = [
   { label: "Home", href: "/" },
   { label: "Fleet", href: "/fleet" },
   { label: "Services", href: "/#services" },
-  { label: "Reviews", href: "/#reviews" },
   { label: "Contact", href: "/contact-us" },
 ] as const;
 
@@ -30,8 +29,7 @@ export function LegalPage({ title, eyebrow, updated, children }: LegalPageProps)
         brandName="Velora"
         brandTagline="Hire Cars"
         navigation={publicNavigation}
-        phone={businessInfo.phoneDisplay}
-        phoneLabel="Call"
+        whatsappHref={businessInfo.whatsappUrl}
       />
 
       <main id="main-content" tabIndex={-1} className="mx-auto grid max-w-6xl gap-7 px-4 py-10 outline-none sm:px-6 sm:py-14 lg:grid-cols-[minmax(0,1fr)_18rem]">
